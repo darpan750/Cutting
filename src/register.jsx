@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { checked, client, rpc, useResource } from './api.js';
 import { LotEditor } from './editor.jsx';
+import { lotSizes } from './worksheet.js';
 import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
 import { DataTable, Empty, ErrorNotice, Facts, Field, Panel } from './ui.jsx';
 
@@ -20,7 +21,7 @@ export function Dashboard({ signal, canWrite, settings }) {
   const { data, loading, error, refresh } = useResource(load,'dashboard',signal);
   return <>
     <div className="page-heading"><div><p className="eyebrow">GARMENT PRODUCTION</p><h1>Production overview</h1><p>Follow cutting progress across the lot register.</p></div>
-      {canWrite && <a className="button primary" href="#/new">Create lot</a>}</div>
+      {canWrite && <a className="button primary" href="#/new">New Cutting</a>}</div>
     <ErrorNotice error={error} retry={refresh} />
     {!data && loading && <Empty>Loading production…</Empty>}
     {data && <>
@@ -29,7 +30,7 @@ export function Dashboard({ signal, canWrite, settings }) {
       <div className="dashboard-grid">
         <Panel title="Recently updated lots" actions={<a className="button small" href="#/lots">All lots</a>}><LotList rows={data.recent.slice(0,8)} settings={settings} /></Panel>
         <Panel title="Quick actions" className="quick"><div className="quick-links">
-          {canWrite && <a className="button" href="#/new">Create new lot</a>}
+          {canWrite && <a className="button" href="#/new-lot">Create empty lot</a>}
           <a className="button" href="#/lots">Search the register</a>
           <a className="button" href="#/lots/open">Review open lots</a>
           <a className="button" href="#/reports">Production reports</a>
@@ -51,7 +52,7 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
   return <>
     <div className="page-heading"><div><p className="eyebrow">CUTTING REGISTER</p><h1>{view === 'archived' ? 'Archived lots' : 'Lots'}</h1></div>
       <div className="actions">{isAdmin && <a className="button" href={view === 'archived' ? '#/lots' : '#/lots/archived'}>{view === 'archived' ? 'Active lots' : 'Archived'}</a>}
-        {canWrite && view !== 'archived' && <a className="button primary" href="#/new">Create lot</a>}</div></div>
+        {canWrite && view !== 'archived' && <><a className="button" href="#/new-lot">Create empty lot</a><a className="button primary" href="#/new">New Cutting</a></>}</div></div>
     <Panel title="Find a lot" className="no-print">
       <form className="filters" onSubmit={event => { event.preventDefault(); setPage(0); setFilters({ ...draft }); }}>
         <div className="form-grid">
@@ -110,7 +111,8 @@ function Fabric({ record, settings, permissions }) {
               ['shrink_length','Length shrinkage',batch.shrink_length != null ? `${number(batch.shrink_length)}%` : null],
               ['shrink_width','Width shrinkage',batch.shrink_width != null ? `${number(batch.shrink_width)}%` : null],
               ['remarks','Remarks',batch.remarks],
-            ]), ...customFacts(settings,'batch',batch),
+            ]), ['P (Parts)',batch.p_count],['Sample used',batch.sample_metres ? number(batch.sample_metres) + ' m' : null],
+            ['Other',batch.other_metres ? number(batch.other_metres) + ' m' : null], ...customFacts(settings,'batch',batch),
           ]} />
         </div>)}
       </div>;
@@ -120,7 +122,7 @@ function Fabric({ record, settings, permissions }) {
 
 function Cutting({ record, settings, permissions }) {
   const totals = sizeTotals(record.cuts);
-  const sizes = settings.sizes.filter(size => size.active || totals.has(size.id));
+  const sizes = lotSizes(settings.sizes,record.lot.sheet_size_ids,totals);
   const labelFor = (key,label) => fieldLabel(settings,'cut',key,label);
   const showReference = fieldVisible(settings,'cut','reference');
   const showRoll = fieldVisible(settings,'cut','roll_metres');
@@ -194,12 +196,38 @@ function ColourCutRows({ colour,batches,cuts,summary,colourSizes,sizes,permissio
   </>;
 }
 
+function BalancePieces({ record, settings, permissions, summary }) {
+  const labels = new Map(settings.sizes.map(s => [s.id,s.label]));
+  const entries = record.cuts.filter(cut => cut.balance_used > 0 || cut.quantities.some(q => q.balance_pieces > 0));
+  return <Panel title="Balance Pieces" actions={permissions.canWrite &&
+    <button type="button" className="button small secondary" disabled={!record.batches.length}
+      onClick={() => permissions.open({ entity:'cut',balanceOnly:true })}>Add balance</button>}>
+    {!entries.length ? <Empty>No balance pieces recorded.</Empty> :
+      <DataTable label="Balance piece details" headings={['Bale / colour','Date','Size × pieces','Pieces','Fabric used (m)','Details']}>
+        <tbody>{entries.map(cut => {
+          const batch = record.batches.find(b => b.id === cut.batch_id);
+          const colour = record.colours.find(c => c.id === batch?.colour_id);
+          const quantities = cut.quantities.filter(q => q.balance_pieces > 0);
+          return <tr key={cut.id}>
+            <th>{batch?.batch_no} · {colour?.name}{permissions.canWrite && <div className="no-print">
+              <button type="button" className="button small" onClick={() => permissions.open({ entity:'cut',row:cut })}>Edit entry</button>
+            </div>}</th>
+            <td>{dateLabel(cut.cut_on)}</td><td>{quantities.map(q => labels.get(q.size_id) + ' × ' + number(q.balance_pieces)).join(', ') || '—'}</td>
+            <td>{number(quantities.reduce((total,q) => total + Number(q.balance_pieces),0))}</td>
+            <td>{number(cut.balance_used)}</td><td className="balance-details">{cut.remarks || '—'}</td>
+          </tr>;
+        })}</tbody>
+        <tfoot><tr><th colSpan={3}>Total balance</th><td>{number(summary.balancePieces)}</td><td>{number(summary.balance)}</td><td/></tr></tfoot>
+      </DataTable>}
+  </Panel>;
+}
+
 function Reconciliation({ record, summary }) {
   const metrics = (label, charts, key = label) => <tr key={key}><th scope="row">{label}</th><td>{number(charts.inward)}</td><td>{number(charts.main)}</td>
-    <td>{number(charts.balance)}</td><td>{number(charts.used)}</td><td>{number(charts.waste)}</td>
+    <td>{number(charts.balance)}</td><td>{number(charts.extras)}</td><td>{number(charts.used)}</td><td>{number(charts.waste)}</td>
     <td className={charts.remaining < 0 ? 'negative' : ''}>{number(charts.remaining)}</td><td>{charts.average == null ? '—' : number(charts.average)}</td></tr>;
-  return <Panel title="Fabric reconciliation" secondary="Remaining = inward − main used − balance used − wastage">
-    <DataTable label="Fabric reconciliation by batch" headings={['Batch', 'Inward m','Main used m','Balance used m','Total used m','Waste m','Remaining m','Used m / piece']} className="numeric">
+  return <Panel title="Fabric reconciliation" secondary="Remaining = inward − total used − wastage">
+    <DataTable label="Fabric reconciliation by batch" headings={['Batch', 'Inward m','Main used m','Balance used m','Sample + other m','Total used m','Waste m','Remaining m','Used m / piece']} className="numeric">
       <tbody>{record.batches.map(batch => {
         const colour = record.colours.find(item => item.id === batch.colour_id);
         return metrics(`${batch.batch_no} · ${colour?.name || ''}`, reconcile([batch],record.cuts.filter(cut => cut.batch_id === batch.id)), batch.id);
@@ -278,7 +306,7 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const permissions = { canWrite,isAdmin,open };
   useEffect(() => { window.scrollTo(0,0); }, [lotNo]);
   const activeEditor = editor && <LotEditor editor={editor.change} record={editor.record} currentRevision={lot?.revision ?? -1}
-    settings={settings} baseRevision={editor.revision} close={() => setEditor(null)} saved={(key,message) => { setEditor(null); onSaved(message); }} />;
+    settings={settings} isAdmin={isAdmin} baseRevision={editor.revision} close={() => setEditor(null)} saved={(key,message) => { setEditor(null); onSaved(message); }} />;
   if (!lot) return <><a className="button no-print" href="#/lots">All lots</a><ErrorNotice error={error} retry={refresh} />
     <Empty>{loading ? 'Loading lot…' : error ? 'The lot could not be refreshed.' : 'Lot unavailable.'}</Empty>{activeEditor}</>;
   const summary = reconcile(record.batches,record.cuts);
@@ -298,9 +326,10 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
       ...visibleFacts(settings,'lot',[
         ['register_no','Register no.',lot.register_no],['order_no','Order / soft no.',lot.order_no],['style_no','Style',lot.style_no],
         ['fit','Fit',lot.fit],['item','Item',lot.item],['party','Party',lot.party],['sort_no','Sort no.',lot.sort_no],['cutting_master','Cutting master',lot.cutting_master],
-      ]),['Updated',timeLabel(lot.updated_at)],...customFacts(settings,'lot',lot),
+      ]),['Lay multiplier',lot.lay_multiplier],['Updated',timeLabel(lot.updated_at)],...customFacts(settings,'lot',lot),
     ]} /></Panel>
     <Fabric {...{ record,settings,permissions }} /><Cutting {...{ record,settings,permissions }} />
+    <BalancePieces {...{ record,settings,permissions,summary }} />
     <Reconciliation record={record} summary={summary} />
     <Jobwork {...{ record,settings,permissions }} />
     {fieldVisible(settings,'lot','remarks') && <Panel title={fieldLabel(settings,'lot','remarks','Accessories & remarks')}><p className="remarks">{lot.remarks || '—'}</p></Panel>}

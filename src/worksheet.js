@@ -1,0 +1,135 @@
+import { reconcile, roundMetres, today } from './model.js';
+
+export const newRoll = () => ({ id:crypto.randomUUID(), bale:'', metres:'', p:'', sample:'', other:'' });
+export const newRow = roll => ({ id:crypto.randomUUID(), roll, counts:{}, layers:'', main:'' });
+export const newBalance = roll => ({ id:crypto.randomUUID(), roll, size:'', pieces:'', metres:'', details:'' });
+
+export function blankSheet(settings) {
+  const roll = newRoll();
+  return {
+    lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', lay:'', multiplier:'2',
+    sizes:settings.sizes.filter(s => s.active).map(s => s.label),
+    rolls:[roll], rows:[newRow(roll.id)], balances:[newBalance(roll.id)],
+  };
+}
+
+export function includeSizes(selected, input, catalogue, isAdmin) {
+  const labels = (Array.isArray(input) ? input : input.split(',')).map(s => s.trim());
+  const next = [...selected];
+  for (const name of labels) {
+    if (!name || name.length > 24) throw new Error('Use 1 to 24 characters per size.');
+    const match = label => label.toLowerCase() === name.toLowerCase();
+    if (next.some(match)) throw new Error('Size ' + name + ' is already selected.');
+    const known = catalogue.find(size => match(size.label));
+    if (known && !known.active) throw new Error('Size ' + name + ' is inactive. Reactivate it in Settings first.');
+    if (!known && !isAdmin) throw new Error('An admin must create new sizes.');
+    next.push(known?.label ?? name);
+    if (next.length > 250) throw new Error('Select up to 250 sizes.');
+  }
+  return next;
+}
+
+export const balanceStarted = item => !!(item.size || item.pieces || item.metres || item.details.trim());
+const sum = numbers => numbers.reduce((a,b) => a + Number(b || 0),0);
+const count = (row,label) => Number(Object.hasOwn(row.counts,label) ? row.counts[label] : 0);
+
+// Use the common count only for a uniform lay. For mixed quantities the operator
+// enters the actual layer count or overwrites the calculated main metres.
+export function measure(sheet) {
+  const regular = sheet.rows.map(row => {
+    const counts = sheet.sizes.map(label => count(row,label));
+    const uniform = counts.length && counts.every(n => n === counts[0]) ? counts[0] : 0;
+    const layers = Number(row.layers || uniform);
+    const main = row.main === '' ? roundMetres(Number(sheet.lay) * layers * Number(sheet.multiplier)) : Number(row.main);
+    return { ...row, layers, main, total:sum(counts) };
+  });
+  const balances = sheet.balances.filter(balanceStarted);
+  const mainPieces = sum(regular.map(r => r.total));
+  const balancePieces = sum(balances.map(b => b.pieces));
+  const rolls = sheet.rolls.map(roll => {
+    const main = roundMetres(sum(regular.filter(row => row.roll === roll.id).map(row => row.main)));
+    const balance = roundMetres(sum(balances.filter(b => b.roll === roll.id).map(b => b.metres)));
+    const { remaining } = reconcile([{ metres:roll.metres, sample_metres:roll.sample, other_metres:roll.other }],
+      [{ main_used:main, balance_used:balance, waste_metres:0, quantities:[] }]);
+    return { ...roll, main, balance, remaining };
+  });
+  const metres = key => roundMetres(sum(rolls.map(r => r[key])));
+  const pieces = mainPieces + balancePieces;
+  const consumed = roundMetres(metres('metres') - metres('remaining'));
+  return { regular, rolls, balances, mainPieces, balancePieces, pieces, consumed,
+    bySize:sheet.sizes.map(label => sum(regular.map(r => count(r,label)))),
+    layers:sum(regular.map(r => r.layers)), average:pieces ? consumed / pieces : null,
+    main:metres('main'), balance:metres('balance'), sample:metres('sample'), other:metres('other'),
+    remaining:metres('remaining'), inward:metres('metres') };
+}
+
+function check(value, label, max = 100000000, whole = false) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < 0 || n > max || (whole ? !Number.isInteger(n) : roundMetres(n) !== n))
+    throw new Error('Check ' + label + '. Use ' + (whole ? 'whole numbers' : 'up to three decimal places') + ' from 0 to ' + max + '.');
+}
+
+export function sheetPayload(sheet, settings, isAdmin) {
+  const lot = sheet.lot_no.trim().toUpperCase();
+  if (!lot || !sheet.cutting_date || !sheet.colour.trim()) throw new Error('Enter the cutting number, date and colour.');
+  const sizes = includeSizes([],sheet.sizes,settings.sizes,isAdmin);
+  if (!sheet.sizes.length || sizes.length !== sheet.sizes.length) throw new Error('Choose your sizes first.');
+  check(sheet.lay,'lay length');
+  check(sheet.multiplier,'lay multiplier',100,true);
+  if (!Number(sheet.multiplier)) throw new Error('The lay multiplier must be at least one.');
+  const data = measure(sheet);
+  if (!data.pieces) throw new Error('Enter regular or balance pieces before saving.');
+  const bales = new Set();
+  const rolls = data.rolls.map(roll => {
+    const bale = roll.bale.trim();
+    if (!bale || !(Number(roll.metres) > 0)) throw new Error('Each roll needs a bale number and positive metres.');
+    if (bales.has(bale.toLowerCase())) throw new Error('Enter bale ' + bale + ' once in Fabric Rolls. You can use it on several cutting rows.');
+    bales.add(bale.toLowerCase());
+    check(roll.metres,'fabric metres');
+    check(roll.p,'P',100000000,true);
+    check(roll.sample,'sample metres');
+    check(roll.other,'other metres');
+    return { bale, metres:Number(roll.metres), p:roll.p === '' ? null : Number(roll.p),
+      sample:Number(roll.sample), other:Number(roll.other) };
+  });
+  const baleFor = id => {
+    const roll = sheet.rolls.find(item => item.id === id);
+    if (!roll) throw new Error('Select a bale for every cutting and balance row.');
+    return roll.bale.trim();
+  };
+  const cuts = [];
+  data.regular.forEach((row,i) => {
+    check(row.layers,'layers',100000,true);
+    check(row.main,'main fabric');
+    const quantities = sheet.sizes.map(size => {
+      const pieces = count(row,size);
+      check(pieces,'size ' + size,100000000,true);
+      return { size,pieces,balance_pieces:0 };
+    }).filter(q => q.pieces);
+    if (!quantities.length) {
+      if (row.main || row.layers) throw new Error('Enter pieces for row ' + (i + 1) + ' or clear its fabric usage.');
+      return;
+    }
+    if (sheet.lay > 0 && !row.layers && sheet.rows[i].main === '') throw new Error('Enter layers or main metres for mixed quantities in row ' + (i + 1) + '.');
+    cuts.push({ bale:baleFor(row.roll), reference:'Cut ' + (i + 1), layers:row.layers || null,
+      marker_metres:sheet.lay === '' ? null : Number(sheet.lay), main_used:row.main, balance_used:0, remarks:'', quantities });
+  });
+  data.balances.forEach((item,i) => {
+    if (!sheet.sizes.includes(item.size) || !(Number(item.pieces) > 0))
+      throw new Error('Choose a size and enter pieces for each balance row.');
+    check(item.pieces,'balance pieces',100000000,true);
+    check(item.metres,'balance metres');
+    cuts.push({ bale:baleFor(item.roll), reference:'Balance ' + (i + 1), main_used:0,
+      balance_used:Number(item.metres), remarks:item.details.trim(),
+      quantities:[{ size:item.size,pieces:0,balance_pieces:Number(item.pieces) }] });
+  });
+  return { lot, cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
+    fit:sheet.fit.trim(), multiplier:Number(sheet.multiplier), sizes:sheet.sizes, rolls, cuts };
+}
+
+// Keep the worksheet order and include any further sizes used after creation.
+export function lotSizes(catalogue, ids, totals) {
+  if (!ids?.length) return catalogue.filter(s => s.active || totals.has(s.id));
+  const byId = new Map(catalogue.map(s => [s.id,s]));
+  return [...new Set([...ids,...totals.keys()])].map(id => byId.get(id)).filter(Boolean);
+}

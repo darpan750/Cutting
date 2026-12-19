@@ -22,6 +22,14 @@ A mobile-first lot register with a React frontend and a Supabase PostgreSQL back
 
 ## Using the register
 
+Open **New Cutting** to record one colour and several rolls in one transaction. Cutting No. is the permanent lot number. Enter original roll metres, P (number of parts in the cloth), metres previously used for samples, and any other use. Use **Add Size** to select, sort or remove columns. Admins can type new labels separated by commas. These join the shared catalogue when the cutting is saved. One bale can appear on multiple size rows.
+
+**Fill All Sizes** applies a quantity to one regular row. With equal quantities the sheet uses that quantity as the layer count. Enter layers for uneven sizes or override main metres. Automatic main metres = lay length × layers × the editable multiplier (initially 2). P does not change the multiplier. Use **Balance Pieces** for additional pieces from leftover fabric. Record the bale, size, pieces, total metres used and notes for each line. Roll balance is the remaining fabric in metres. Sample and other usage count once per roll, and balance quantities count once in production.
+
+**Save Draft** keeps one draft for the current account on this browser. **Save Cutting** saves to the shared database and clears the local draft. **Print PDF** opens the print dialog. Select Save as PDF to download. Use the top-right initials for Settings, Overview, installation and sign-out.
+
+To start a lot without cutting quantities, use **Cutting Book → Create empty lot**. You can also use the individual entry workflow for multi-colour lots, custom fields and ratio entry.
+
 1. Create a lot and enter the dates and order details. Lot numbers are trimmed and stored in uppercase. The number stays fixed after creation.
 2. In the lot, add a colour, then add one or more fabric batches for that colour.
 3. Add a cutting entry, select its batch, and enter the size quantities. For ratio entries, add layers and a ratio for each relevant size. Enter the material used in the main and balance cuts. The form can copy marker length × layers into main metres for review.
@@ -30,7 +38,7 @@ A mobile-first lot register with a React frontend and a Supabase PostgreSQL back
 
 ### Register conventions
 
-- Total pieces = main pieces + balance pieces. Remaining fabric = inward metres − main metres used − balance metres used − wastage. A negative remaining value highlights a batch to review. Average = used metres ÷ total pieces.
+- Total pieces = main pieces + balance pieces. Remaining fabric = inward metres − main metres used − balance metres used − sample − other − wastage. A negative remaining value highlights a batch to review. Average = used metres (including sample and other, excluding wastage) ÷ total pieces.
 - Jobwork amount = issued pieces × rate, following the reference sheet. Pending pieces = issued − good received − damaged. Jobwork quantities are tracked separately from cutting production.
 - The default timezone for today's dashboard and history display is Asia/Kolkata. Custom fields can be added for lot, batch, cutting, and jobwork. Confirm the plant’s terms and units before defining an unclear field. Ambiguous reference abbreviations and automatic balance allocation have no predefined rule. The reference values appear in calculation tests only.
 - Reports use active lots and count each productive cutting entry once in the grand total. An entry cutting several sizes can appear in several size rows. Per-group entry counts therefore need not add up to the grand total.

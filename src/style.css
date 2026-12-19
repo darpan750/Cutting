@@ -166,7 +166,7 @@ dialog form { display: flex; flex-direction: column; min-height: 0; }
 @page { size: A4 landscape; margin: 9mm; }
 @media print {
   :root, body { background: white; color: #000; }
-  .no-print, dialog, .skip-link, .numeric th:has(.no-print) { display: none !important; }
+  .no-print, dialog, .skip-link { display: none !important; }
   .print-only { display: block; }
   .shell, main { display: block; width: 100%; max-width: none; padding: 0; }
   h1 { font-size: 21pt; }

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { rpc } from './api.js';
 import { fieldLabel, fieldVisible, number, quantitiesForSave, roundMetres, today } from './model.js';
 import { DataTable, Dialog, ErrorNotice, Field } from './ui.jsx';
+import { SizePicker } from './size-picker.jsx';
 
 export const entityName = { lot: 'Lot', colour: 'Colour', batch: 'Fabric batch', cut: 'Cutting entry', jobwork: 'Jobwork entry' };
 
@@ -61,21 +62,27 @@ function initialDraft(entity, row, record) {
   return { ...defaults[entity], extra:{} };
 }
 
-export function LotEditor({ editor, record, settings, baseRevision, currentRevision, close, saved }) {
+export function LotEditor({ editor, record, settings, isAdmin, baseRevision, currentRevision, close, saved }) {
   const { entity, row, operation = row ? 'update' : 'create' } = editor;
   const [draft, setDraft] = useState(() => initialDraft(entity, row, record));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [conflict, setConflict] = useState(false);
+  const [addingSize,setAddingSize] = useState(false);
+  const [updatedBook,setUpdatedBook] = useState(null);
+  const book = updatedBook?.revision > settings.revision ? updatedBook : settings;
+  const balanceOnly = editor.balanceOnly;
   const action = { create:'Add', update:'Edit', delete:'Delete', restore:'Restore' }[operation];
   const confirmOnly = operation === 'delete' || operation === 'restore';
   const stale = conflict || (baseRevision != null && currentRevision !== baseRevision);
-  const sizes = settings.sizes.filter(size => size.active || draft.quantities?.[size.id]);
+  const sizes = book.sizes.filter(size => size.active || draft.quantities?.[size.id]);
   const fields = entryFields[entity];
   const isVisible = key => fieldVisible(settings,entity,key);
   const labelFor = (key,label) => fieldLabel(settings,entity,key,label);
   const quantities = entity === 'cut' ? quantitiesForSave(draft,sizes) : [];
   const total = quantities.reduce((sum,quantity) => sum + quantity.pieces + quantity.balance_pieces,0);
+  const balances = quantities.reduce((sum,q) => sum + q.balance_pieces,0);
+  const rollExtras = entity === 'batch' && row && 'sample_metres' in row;
   const setValue = (key, value) => setDraft(current => ({ ...current, [key]:value }));
   const setQuantity = (id, key, value) => setDraft(current => ({ ...current, quantities: {
     ...current.quantities, [id]:{ ...current.quantities?.[id], [key]:value },
@@ -92,13 +99,19 @@ export function LotEditor({ editor, record, settings, baseRevision, currentRevis
       if (!confirmOnly) {
         for (const [name,label,attributes] of fields) {
           if (name === 'lot_no' || (operation === 'update' && !isVisible(name))) continue;
-          const value = isVisible(name) ? draft[name] : undefined;
+          const value = isVisible(name) || (balanceOnly && name === 'remarks') ? draft[name] : undefined;
           if (attributes?.required && String(value ?? '').trim() === '') throw new Error(`${labelFor(name,label)} is required.`);
           payload[name] = ['number','date'].includes(attributes?.type) && (value == null || value === '') ? null : value ?? '';
         }
         if (entity === 'lot' && row) payload.status = draft.status;
         if (entity === 'batch') payload.colour_id = draft.colour_id;
-        if (entity === 'cut') Object.assign(payload, { batch_id:draft.batch_id, method:draft.method, quantities });
+        if (rollExtras) Object.assign(payload,{ p_count:draft.p_count === '' ? null : draft.p_count,
+          sample_metres:draft.sample_metres || 0,other_metres:draft.other_metres || 0 });
+        if (entity === 'cut') {
+          if (balanceOnly && !balances) throw new Error('Enter balance pieces for at least one size.');
+          Object.assign(payload, { batch_id:draft.batch_id, method:draft.method, quantities });
+          if (balanceOnly) payload.reference = 'Balance';
+        }
         if (entity === 'jobwork' && Number(draft.received) + Number(draft.damaged) > Number(draft.issued)) {
           throw new Error('Received plus damaged pieces cannot exceed the number issued.');
         }
@@ -106,7 +119,8 @@ export function LotEditor({ editor, record, settings, baseRevision, currentRevis
           .map(field => [field.id,draft.extra[field.id]]));
       }
       if (!lot) throw new Error('Lot number is required.');
-      await rpc('change_lot', { lot, expected:baseRevision ?? null, entity, operation, payload });
+      if (rollExtras && operation === 'update') await rpc('edit_roll',{ lot,expected:baseRevision,payload });
+      else await rpc('change_lot', { lot, expected:baseRevision ?? null, entity, operation, payload });
       saved(lot, `${entityName[entity]} ${confirmOnly ? operation === 'restore' ? 'restored' : entity === 'lot' ? 'archived' : 'deleted' : 'saved'}.`);
     } catch (failure) {
       if (failure.code === '40001') setConflict(true);
@@ -116,7 +130,7 @@ export function LotEditor({ editor, record, settings, baseRevision, currentRevis
     }
   }
 
-  return <Dialog title={`${action} ${entityName[entity].toLowerCase()}`} close={close} busy={busy}>
+  return <Dialog title={balanceOnly ? 'Add balance pieces' : `${action} ${entityName[entity].toLowerCase()}`} close={close} busy={busy}>
     <form onSubmit={submit}>
       <div className="dialog-body">
         {stale && <p className="notice error" role="alert">This lot changed on another device. Your draft is still visible. Review or copy your values, then close and reopen the form using the latest record.</p>}
@@ -130,13 +144,15 @@ export function LotEditor({ editor, record, settings, baseRevision, currentRevis
               <Field label={labelFor('batch_id','Fabric batch')} required value={draft.batch_id} change={value => setValue('batch_id',value)} options={[
                 ['', 'Select batch'], ...record.batches.map(batch => [batch.id,`${batch.batch_no} · ${record.colours.find(colour => colour.id === batch.colour_id)?.name || ''}`]),
               ]} />
-              <Field label={labelFor('method','Entry method')} value={draft.method} change={value => setValue('method',value)} options={[
+              {!balanceOnly && <Field label={labelFor('method','Entry method')} value={draft.method} change={value => setValue('method',value)} options={[
                 ['actual','Enter actual quantities'], ['ratio','Calculate main pieces from ratio and layers'],
-              ]} />
+              ]} />}
             </>}
-            {fields.filter(([key]) => isVisible(key)).map(([key,label,attributes]) => <Field key={key} label={labelFor(key,label)} maxLength={key === 'remarks' ? 4000 : 250}
+            {fields.filter(([key]) => (isVisible(key) || (balanceOnly && key === 'remarks')) && (!balanceOnly || ['cut_on','balance_used','remarks'].includes(key))).map(([key,label,attributes]) => <Field key={key} label={balanceOnly && key === 'remarks' ? 'Balance details' : labelFor(key,label)} maxLength={key === 'remarks' ? 4000 : 250}
               {...attributes} {...(key === 'layers' && draft.method === 'ratio' ? { required:true, min:1 } : {})}
               value={draft[key]} change={value => setValue(key,value)} readOnly={key === 'lot_no' && !!row} />)}
+            {rollExtras && [['p_count','P (Parts)',integer],['sample_metres','Sample used (m)',decimal],['other_metres','Other (m)',decimal]]
+              .map(([key,label,props]) => <Field key={key} label={label} {...props} value={draft[key]} change={value => setValue(key,value)}/>)}
             {entity === 'lot' && row && <Field label={labelFor('status','Status')} value={draft.status} change={value => setValue('status',value)}
               options={[[ 'open','Open' ],['complete','Complete']]} />}
             {settings.field_definitions.filter(field => field.scope === entity && field.active).map(field =>
@@ -144,20 +160,19 @@ export function LotEditor({ editor, record, settings, baseRevision, currentRevis
                 change={value => setDraft(current => ({ ...current, extra:{ ...current.extra, [field.id]:value } }))} />)}
           </div>
           {entity === 'cut' && <div className="quantity-entry">
-            <div className="section-line"><h3>{labelFor('size_quantities','Size quantities')}</h3><strong>{number(total)} pieces</strong></div>
+            <div className="section-line"><h3>{labelFor('size_quantities','Size quantities')}</h3><strong>{number(total)} pieces</strong>
+              {isAdmin && <button className="button small" type="button" onClick={() => setAddingSize(true)}>＋ Add Size</button>}</div>
             {isVisible('marker_metres') && Number(draft.marker_metres) > 0 && Number(draft.layers) > 0 && <button type="button" className="button small" onClick={() =>
               setValue('main_used',roundMetres(Number(draft.marker_metres) * Number(draft.layers)))}>Use marker × layers for main metres</button>}
-            <DataTable label="Enter size quantities" headings={['Size',draft.method === 'ratio' ? 'Ratio' : labelFor('pieces','Main pieces'),labelFor('balance_pieces','Balance pieces'),'Total']} className="quantity-inputs">
-              <tbody>{sizes.map(size => {
-                const quantity = quantities.find(item => item.size_id === size.id);
-                const main = draft.method === 'ratio' ? 'ratio' : 'pieces';
-                const entry = draft.quantities?.[size.id];
-                return <tr key={size.id}><th scope="row">{size.label}{!size.active && ' (inactive)'}</th>
-                  {[main,'balance_pieces'].map(key => <td key={key}><input aria-label={`${size.label} ${labelFor(key,{ ratio:'Ratio',pieces:'Main pieces',balance_pieces:'Balance pieces' }[key])}`} {...integer}
-                    max={key === 'ratio' ? 1000 : integer.max} value={entry?.[key] ?? ''} onChange={event => setQuantity(size.id,key,event.target.value)} /></td>)}
-                  <td>{number((quantity?.pieces || 0) + (quantity?.balance_pieces || 0))}</td></tr>;
-              })}</tbody>
-            </DataTable>
+            {(!balanceOnly ? [draft.method === 'ratio' ? 'ratio' : 'pieces','balance_pieces'] : ['balance_pieces']).map(key => {
+              const label = labelFor(key,{ ratio:'Ratio',pieces:'Main pieces',balance_pieces:'Balance pieces' }[key]);
+              return <DataTable key={key} label={label} headings={[label,...sizes.map(s => s.label + (s.active ? '' : ' (inactive)')),'Total pcs']} className="quantity-inputs">
+                <tbody><tr><th scope="row">Size</th>{sizes.map(size => <td key={size.id}>
+                  <input aria-label={size.label + ' ' + label} {...integer} max={key === 'ratio' ? 1000 : integer.max}
+                    value={draft.quantities?.[size.id]?.[key] ?? ''} onChange={event => setQuantity(size.id,key,event.target.value)}/>
+                </td>)}<td>{number(key === 'balance_pieces' ? balances : total - balances)}</td></tr></tbody>
+              </DataTable>;
+            })}
           </div>}
         </fieldset>}
       </div>
@@ -166,5 +181,12 @@ export function LotEditor({ editor, record, settings, baseRevision, currentRevis
           {busy ? 'Saving…' : confirmOnly ? action : 'Save record'}
         </button></div>
     </form>
+    {addingSize && <SizePicker catalogue={book.sizes} selected={[]} isAdmin={isAdmin} addingToBook close={() => setAddingSize(false)}
+      apply={async labels => {
+        if (labels.length !== 1) throw new Error('Add one size at a time.');
+        const position = Math.min(9999,Math.max(0,...book.sizes.map(s => s.position)) + 10);
+        await rpc('change_settings',{ expected:book.revision,action:'size',payload:{ label:labels[0],position } });
+        setUpdatedBook(await rpc('register_settings'));
+      }}/>}
   </Dialog>;
 }

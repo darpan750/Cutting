@@ -2,11 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { checked, client, rpc, useResource, useSync } from './api.js';
 import { LotEditor } from './editor.jsx';
+import { CuttingSheet } from './worksheet.jsx';
 import { Dashboard, LotPage, Register } from './register.jsx';
 import { Reports } from './reports.jsx';
 import { Settings } from './settings.jsx';
 import { Empty, ErrorNotice, Field } from './ui.jsx';
 import './style.css';
+import './worksheet.css';
 
 const appBase = import.meta.env.BASE_URL;
 
@@ -143,29 +145,50 @@ function Workspace({ session, signOut }) {
     <button className="button" onClick={logout}>Sign out</button>
   </Welcome>;
 
-  const navigation = [['dashboard','Overview'],['lots','Lots'],['reports','Reports'],...(role === 'admin' ? [['settings','Settings']] : [])];
+  const navigation = [...(canWrite ? [['new','New Cutting']] : []),['lots','Cutting Book'],['reports','Reports']];
+  const initials = member.data.display_name.trim().split(/\s+/).slice(0,2).map(word => word[0]).join('').toUpperCase();
+  const savedLot = (lot,text) => {
+    window.location.hash = `#/lots/${encodeURIComponent(lot)}/record`;
+    saved(text);
+  };
   let content;
   if (page === 'dashboard') content = <Dashboard {...{ signal,canWrite,settings }} />;
   if (page === 'lots' && ['','open','archived'].includes(parameter) && extra !== 'record') content = <Register key={parameter} {...{ signal,canWrite,settings }} isAdmin={role === 'admin'} view={parameter === 'archived' && role !== 'admin' ? '' : parameter} />;
   else if (page === 'lots' && parameter) content = <LotPage key={parameter} lotNo={parameter} {...{ signal,role,settings }} onSaved={saved} />;
   if (page === 'reports') content = <Reports key={parameter} {...{ signal,settings }} lot={parameter} />;
   if (page === 'settings' && role === 'admin') content = <Settings {...{ signal,settings }} userId={session.user.id} onSaved={saved} />;
-  if (page === 'new' && canWrite) content = <>
+  if (page === 'new' && canWrite) content = <CuttingSheet settings={settings} isAdmin={role === 'admin'} userId={session.user.id} saved={savedLot}/>;
+  if (page === 'new-lot' && canWrite) content = <>
     <div className="page-heading"><div><p className="eyebrow">CUTTING REGISTER</p><h1>Create lot</h1></div></div>
-    <LotEditor editor={{ entity:'lot' }} settings={settings} close={() => { window.location.hash = '#/lots'; }} saved={(lot,text) => {
-      window.location.hash = `#/lots/${encodeURIComponent(lot)}/record`; saved(text);
-    }} />
+    <LotEditor editor={{ entity:'lot' }} settings={settings} close={() => { window.location.hash = '#/lots'; }} saved={savedLot}/>
   </>;
 
-  return <div className="shell">
+  return <div className={page === 'new' ? 'shell sheet-view' : 'shell'}>
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.querySelector('main').focus(); }}>Skip to content</a>
     <header className="topbar no-print">
-      <div className="topbar-inner"><a className="brand" href="#/dashboard"><AppMark /><div><strong>Cutting Book</strong><span>{settings.business_name}</span></div></a>
-        <div className="account"><span className={`connection ${status.toLowerCase()}`} role="status"><span />{status}</span>
-          {!install.installed && <button className="top-button" type="button" onClick={install.install}>Install</button>}
-          <button type="button" className="top-button" onClick={logout}>Sign out</button></div></div>
-      <nav aria-label="Main navigation" className="nav">{navigation.map(([route,label]) =>
-        <a key={route} href={`#/${route}`} aria-current={page === route ? 'page' : undefined}>{label}</a>)}</nav>
+      <div className="topbar-inner">
+        <a className="brand" href="#/dashboard" aria-label="Jeans Cutting Book overview">
+          <svg viewBox="0 0 50 46" width="46" height="43" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2 2h46l-2 32-21 10L4 34Z"/><path d="M6 6h38l-2 26-17 8-17-8Z" strokeDasharray="2 2" strokeWidth="1"/>
+            <path d="M14 17q11 13 22 0" strokeLinecap="round"/>
+          </svg>
+          <strong>Jeans Cutting Book</strong>
+        </a>
+        <nav aria-label="Main navigation" className="nav">{navigation.map(([route,label]) =>
+          <a key={route} href={`#/${route}`} aria-current={page === route ? 'page' : undefined}>{label}</a>)}</nav>
+        <details className="profile" key={page} onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.open = false; }}
+          onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
+          <summary aria-label="Account menu" title={member.data.display_name}>{initials}</summary>
+          <div onClick={e => { if (e.target.closest('a,button')) e.currentTarget.parentElement.open = false; }}>
+            <strong>{member.data.display_name}</strong><span>{settings.business_name}</span>
+            <span className={`connection ${status.toLowerCase()}`} role="status"><span />{status}</span>
+            <a href="#/dashboard">Overview</a>
+            {role === 'admin' && <a href="#/settings">Settings</a>}
+            {!install.installed && <button type="button" onClick={install.install}>Install</button>}
+            <button type="button" onClick={logout}>Sign out</button>
+          </div>
+        </details>
+      </div>
     </header>
     <main id="main-content" tabIndex="-1">
       {install.showHelp && <p className="notice no-print">On iPhone or iPad, open in Safari and choose Share, then Add to Home Screen. On other devices, look for Install app or Add to Home screen in the browser menu.</p>}
@@ -174,7 +197,7 @@ function Workspace({ session, signOut }) {
       {content || <Empty>This page is unavailable. <a href="#/dashboard">Return to the overview.</a></Empty>}
       {message && <div className="toast no-print" role="status">{message}</div>}
     </main>
-    <footer className="footer no-print"><span>{member.data.display_name}</span><span>{role} · Asia/Kolkata</span></footer>
+    {page !== 'new' && <footer className="footer no-print"><span>{member.data.display_name}</span><span>{role} · Asia/Kolkata</span></footer>}
   </div>;
 }
 

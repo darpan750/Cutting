@@ -13,6 +13,9 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 1. [`supabase/migrations/202611210001_cutting_book.sql`](supabase/migrations/202611210001_cutting_book.sql)
 2. [`supabase/migrations/202611210002_register_queries.sql`](supabase/migrations/202611210002_register_queries.sql)
 3. [`supabase/migrations/202611210003_field_visibility.sql`](supabase/migrations/202611210003_field_visibility.sql)
+4. [`supabase/migrations/202612190001_cutting_sheet.sql`](supabase/migrations/202612190001_cutting_sheet.sql)
+
+For a register already running the field visibility release, run only file 4 before deploying the new frontend. It adds optional worksheet metadata to lots, roll consumption fields and two transactional functions. It preserves existing records and the old single-entry workflow. If the website must be rolled back, leave this additive migration in place.
 
 For a fresh Supabase project, these migrations create the register, permissions, audit triggers, transactional write functions, report queries, and Realtime publication entries. Apply each migration once. Leave `public` enabled for the Data API. The migration uses Supabase’s `supabase_realtime` publication. [Supabase Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes).
 

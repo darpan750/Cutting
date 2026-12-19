@@ -26,7 +26,11 @@ export function visibleFacts(settings, entity, rows) {
 
 export function reconcile(batches, cuts) {
   const result = { inward: 0, main: 0, balance: 0, used: 0, waste: 0, remaining: 0, mainPieces: 0, balancePieces: 0, pieces: 0, average: null };
-  for (const batch of batches) result.inward += Math.round(Number(batch.metres) * 1000);
+  let extras = 0;
+  for (const batch of batches) {
+    result.inward += Math.round(Number(batch.metres) * 1000);
+    extras += Math.round(Number(batch.sample_metres || 0) * 1000) + Math.round(Number(batch.other_metres || 0) * 1000);
+  }
   for (const cut of cuts) {
     result.main += Math.round(Number(cut.main_used) * 1000);
     result.balance += Math.round(Number(cut.balance_used) * 1000);
@@ -36,7 +40,8 @@ export function reconcile(batches, cuts) {
       result.balancePieces += Number(row.balance_pieces);
     }
   }
-  result.used = result.main + result.balance;
+  result.extras = extras / 1000;
+  result.used = result.main + result.balance + extras;
   result.remaining = result.inward - result.used - result.waste;
   for (const key of ['inward', 'main', 'balance', 'used', 'waste', 'remaining']) result[key] /= 1000;
   result.pieces = result.mainPieces + result.balancePieces;
