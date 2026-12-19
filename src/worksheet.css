@@ -73,7 +73,7 @@
   .worksheet tbody td:last-child { padding:0; width:39px; }
   .worksheet td input, .worksheet td select { min-width:65px; height:29px; padding-block:2px; font-size:inherit; border-radius:5px; }
   .worksheet td select { min-width:112px; }
-  .worksheet :is(.balance-grid,.roll-grid) td:nth-child(5) { width:35%; min-width:250px; }
+  .worksheet .balance-grid td:nth-child(5) { width:35%; min-width:250px; }
   .worksheet .size-grid td { padding:1px 3px; }
   .worksheet .size-grid tbody :is(input,select) { text-align:center; background-color:transparent; border-color:transparent; font-weight:500; padding-inline:2px; min-width:54px; }
   .worksheet .size-grid td select { text-align:left; min-width:105px; padding-right:24px; }
