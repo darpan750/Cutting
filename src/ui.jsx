@@ -1,6 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { readableError } from './model.js';
 
+export const metres = value => Number(value).toLocaleString('en-IN',{ minimumFractionDigits:2, maximumFractionDigits:3 }) + ' m';
+
+export function FabricDifference({ value }) {
+  const status = value < 0 ? 'Short' : value > 0 ? 'Left' : 'Even';
+  return <span className={'fabric-difference ' + status.toLowerCase()}>
+    <span>{status}</span> <strong>{value > 0 ? '+' : ''}{metres(value)}</strong>
+  </span>;
+}
+
 export function Panel({ title, secondary, actions, children, className = '' }) {
   return <section className={`panel ${className}`}>
     <div className="panel-heading"><div><h2>{title}</h2>{secondary && <p>{secondary}</p>}</div>{actions && <div className="actions no-print">{actions}</div>}</div>

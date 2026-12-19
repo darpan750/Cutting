@@ -49,13 +49,13 @@ export function measure(sheet) {
   const rolls = sheet.rolls.map(roll => {
     const main = roundMetres(sum(regular.filter(row => row.roll === roll.id).map(row => row.main)));
     const balance = roundMetres(sum(balances.filter(b => b.roll === roll.id).map(b => b.metres)));
-    const { remaining } = reconcile([{ metres:roll.metres, sample_metres:roll.sample, other_metres:roll.other }],
+    const { used, remaining } = reconcile([{ metres:roll.metres, sample_metres:roll.sample, other_metres:roll.other }],
       [{ main_used:main, balance_used:balance, waste_metres:0, quantities:[] }]);
-    return { ...roll, main, balance, remaining };
+    return { ...roll, main, balance, used, remaining };
   });
   const metres = key => roundMetres(sum(rolls.map(r => r[key])));
   const pieces = mainPieces + balancePieces;
-  const consumed = roundMetres(metres('metres') - metres('remaining'));
+  const consumed = metres('used');
   return { regular, rolls, balances, mainPieces, balancePieces, pieces, consumed,
     bySize:sheet.sizes.map(label => sum(regular.map(r => count(r,label)))),
     layers:sum(regular.map(r => r.layers)), average:pieces ? consumed / pieces : null,

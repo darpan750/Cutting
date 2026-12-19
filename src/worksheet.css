@@ -21,6 +21,12 @@
   border-top:1px solid #e0e5eb; color:#075f59; font-weight:600; }
 .profile a:hover, .profile button:hover { text-decoration:underline; }
 .balance-details { white-space:pre-wrap; overflow-wrap:anywhere; max-width:24rem; }
+.fabric-difference { display:inline-flex; align-items:center; flex-wrap:wrap; justify-content:end; gap:3px 7px;
+  font-variant-numeric:tabular-nums; color:#47596c; }
+.fabric-difference.short { color:#a01e37; }
+.fabric-difference.left { color:#006d61; }
+.fabric-difference > span { font-size:.82em; font-weight:650; }
+.fabric-difference strong { white-space:nowrap; }
 .size-picker { display:grid; gap:12px; }
 .size-picker p { font-size:.9rem; }
 .size-input { display:flex; align-items:end; gap:8px; }
@@ -88,7 +94,18 @@
   .remove-line:disabled { opacity:.22; }
   .remove-line:hover:enabled { color:#a1243d; }
   .sheet-summary { display:grid; gap:var(--side); grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .sheet-summary .sheet-card { display:grid; grid-template-rows:auto repeat(4,1fr) auto; padding-top:6px; }
+  .sheet-summary .sheet-card { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto repeat(4,1fr) auto; padding-top:6px; }
+  .sheet-summary .sheet-card:has(.bale-differences) { grid-template-rows:auto 1fr 1fr auto 1fr auto; }
+  .bale-differences { border-block:1px solid #ced7df; padding:6px clamp(6px,1.05vw,16px); background:#f6f9fc; }
+  .bale-differences h3 { font-size:clamp(.96rem,1.25vw,1.2rem); }
+  .bale-line { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1.2fr);
+    gap:6px; align-items:center; padding:5px 0; font-size:clamp(.9rem,1.1vw,1.06rem);
+    font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  .bale-line > :nth-child(2) { color:#40556b; text-align:center; }
+  .bale-line > :last-child { text-align:right; }
+  .bale-head { font-size:.84rem; color:#40556b; font-weight:600; }
+  .bale-net { border-top:1px solid #ced7df; }
+  .bale-differences + div { border-top:0 !important; }
   .sheet-summary h2 { padding-bottom:6px; }
   .sheet-summary .sheet-card > div { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:3px clamp(6px,1.05vw,16px);
     border-top:1px solid #ced7df; justify-content:space-between; font-size:clamp(.96rem,1.25vw,1.2rem); line-height:1.15;
@@ -158,6 +175,12 @@
   .worksheet .roll-grid tbody td:nth-last-child(2) { font-weight:650; line-height:1.6; }
   .worksheet .roll-grid tbody td:nth-last-child(2)::before { line-height:1.2; }
   .worksheet .balance-grid td select { min-width:0; }
+  .bale-head { display:none; }
+  .bale-line { grid-template-columns:minmax(0,1fr) auto; gap:2px 6px; }
+  .bale-line > :nth-child(2) { grid-column:1/-1; grid-row:2; text-align:left; font-size:.86rem; }
+  .bale-line > :nth-child(2)::before { content:'Inward − used  '; font-size:.78rem; color:#556b80; }
+  .bale-line > :last-child { grid-area:1/2; }
+  .roll-grid .fabric-difference { justify-content:start; }
 }
 @media print {
   .print-sheet h2 { margin:4mm 0 1mm; break-after:avoid; }

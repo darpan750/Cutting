@@ -3,7 +3,7 @@ import { checked, client, rpc, useResource } from './api.js';
 import { LotEditor } from './editor.jsx';
 import { lotSizes } from './worksheet.js';
 import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
-import { DataTable, Empty, ErrorNotice, Facts, Field, Panel } from './ui.jsx';
+import { DataTable, Empty, ErrorNotice, FabricDifference, Facts, Field, Panel, metres } from './ui.jsx';
 
 const lotHref = lot => `#/lots/${encodeURIComponent(lot)}/record`;
 const statusLabel = lot => lot.archived ? 'Archived' : lot.status === 'complete' ? 'Complete' : 'Open';
@@ -223,16 +223,16 @@ function BalancePieces({ record, settings, permissions, summary }) {
 }
 
 function Reconciliation({ record, summary }) {
-  const metrics = (label, charts, key = label) => <tr key={key}><th scope="row">{label}</th><td>{number(charts.inward)}</td><td>{number(charts.main)}</td>
+  const metrics = (label, charts, id) => <tr key={id ?? label}><th scope="row">{label}</th><td>{number(charts.inward)}</td><td>{number(charts.main)}</td>
     <td>{number(charts.balance)}</td><td>{number(charts.extras)}</td><td>{number(charts.used)}</td><td>{number(charts.waste)}</td>
-    <td className={charts.remaining < 0 ? 'negative' : ''}>{number(charts.remaining)}</td><td>{charts.average == null ? '—' : number(charts.average)}</td></tr>;
-  return <Panel title="Fabric reconciliation" secondary="Remaining = inward − total used − wastage">
-    <DataTable label="Fabric reconciliation by batch" headings={['Batch', 'Inward m','Main used m','Balance used m','Sample + other m','Total used m','Waste m','Remaining m','Used m / piece']} className="numeric">
+    <td>{id ? <FabricDifference value={charts.remaining}/> : metres(charts.remaining)}</td><td>{charts.average == null ? '—' : number(charts.average)}</td></tr>;
+  return <Panel title="Fabric difference by bale" secondary="Difference = inward − total used − wastage">
+    <DataTable label="Fabric difference by bale" headings={['Bale No. / colour', 'Inward m','Main used m','Balance used m','Sample + other m','Total used m','Waste m','Difference','Used m / piece']} className="numeric">
       <tbody>{record.batches.map(batch => {
         const colour = record.colours.find(item => item.id === batch.colour_id);
         return metrics(`${batch.batch_no} · ${colour?.name || ''}`, reconcile([batch],record.cuts.filter(cut => cut.batch_id === batch.id)), batch.id);
       })}</tbody>
-      <tfoot>{metrics('Lot total',summary)}</tfoot>
+      <tfoot>{metrics('Lot net',summary)}</tfoot>
     </DataTable>
   </Panel>;
 }
@@ -320,7 +320,7 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
         {isAdmin && <button className={`button ${lot.archived ? '' : 'delete'}`} type="button" onClick={() => open({ entity:'lot',row:lot,operation:lot.archived ? 'restore' : 'delete' })}>
           {lot.archived ? 'Restore lot' : 'Delete lot'}</button>}</div></div>
     <ErrorNotice error={error} retry={refresh} />
-    <div className="metrics lot-metrics">{[['Total pieces',number(summary.pieces)],['Fabric inward',`${number(summary.inward)} m`],['Fabric remaining',`${number(summary.remaining)} m`],['Cutting entries',number(record.cuts.length)]].map(([label,value],index) =>
+    <div className="metrics lot-metrics">{[['Total pieces',number(summary.pieces)],['Fabric inward',`${number(summary.inward)} m`],['Net fabric difference',metres(summary.remaining)],['Cutting entries',number(record.cuts.length)]].map(([label,value],index) =>
       <div key={label} className={`metric ${index === 0 ? 'featured' : ''}`}><span>{label}</span><strong>{value}</strong></div>)}</div>
     <Panel title="Lot details"><Facts rows={[
       ...visibleFacts(settings,'lot',[

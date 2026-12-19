@@ -26,6 +26,8 @@ Open **New Cutting** to record one colour and several rolls in one transaction. 
 
 **Fill All Sizes** applies a quantity to one regular row. With equal quantities the sheet uses that quantity as the layer count. Enter layers for uneven sizes or override main metres. Automatic main metres = lay length × layers × the editable multiplier (initially 2). P does not change the multiplier. Use **Balance Pieces** for additional pieces from leftover fabric. Record the bale, size, pieces, total metres used and notes for each line. Roll balance is the remaining fabric in metres. Sample and other usage count once per roll, and balance quantities count once in production.
 
+**Fabric difference by bale** shows inward metres minus all usage assigned to that bale. A negative value means the calculated or recorded use exceeds the metres entered. Check the bale assignment, layers, multiplier and lay length, or enter measured main metres. A positive lot net can still include a short bale. The saved lot also deducts any wastage entered later.
+
 **Save Draft** keeps one draft for the current account on this browser. **Save Cutting** saves to the shared database and clears the local draft. **Print PDF** opens the print dialog. Select Save as PDF to download. Use the top-right initials for Settings, Overview, installation and sign-out.
 
 To start a lot without cutting quantities, use **Cutting Book → Create empty lot**. You can also use the individual entry workflow for multi-colour lots, custom fields and ratio entry.

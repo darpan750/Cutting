@@ -28,12 +28,28 @@ test('reference sheet reconciles samples, regular and balance pieces once, acros
   assert.equal(data.consumed,237.64);
   assert.equal(data.average.toFixed(3),'0.822');
   assert.equal(data.remaining,0.36);
+  assert.deepEqual(data.rolls.map(r => [r.used,r.remaining]),[[111.54,1.46],[126.1,-1.1]]);
   assert.deepEqual(data.bySize,Array(9).fill(31));
   const payload = sheetPayload(sheet,settings,true);
   assert.equal(payload.lot,'LOT-4640');
   assert.equal(payload.cuts.length,4);
   assert.equal(payload.cuts.at(-1).remarks,'Offcut bundle');
   assert.deepEqual(payload.cuts.at(-1).quantities,[{ size:'24',pieces:0,balance_pieces:10 }]);
+});
+
+test('a positive lot net keeps each individual bale shortage and sample deduction visible', () => {
+  const sheet = blankSheet(settings);
+  const a = { ...newRoll(), bale:'A',metres:'102.4',p:'1' };
+  const b = { ...newRoll(), bale:'B',metres:'99.70',sample:'1.41',p:'1' };
+  const row = (roll,n) => ({ ...newRow(roll.id),counts:Object.fromEntries(sheet.sizes.map(s => [s,String(n)])) });
+  Object.assign(sheet,{ rolls:[a,b],lay:'3.70',rows:[row(a,14),row(b,13)] });
+  const result = measure(sheet);
+  assert.deepEqual(result.rolls.map(r => [r.main,r.used,r.remaining]),[[103.6,103.6,-1.2],[96.2,97.61,2.09]]);
+  assert.equal(result.consumed,201.21);
+  assert.equal(result.remaining,0.89);
+  sheet.rows[0].main = '102.4';
+  sheet.balances = [{ ...newBalance(b.id),size:sheet.sizes[0],pieces:'2',metres:'2.09' }];
+  assert.deepEqual(measure(sheet).rolls.map(r => r.remaining),[0,0]);
 });
 
 test('custom columns reject duplicates, blanks and inactive sizes and retain catalogue labels', () => {
