@@ -88,6 +88,21 @@ test('reference sheet reconciles samples, regular and balance pieces once, acros
   assert.deepEqual(payload.cuts.at(-1).quantities,[{ size:'24',pieces:0,balance_pieces:10 }]);
 });
 
+test('repeat references allow older paper lots and preserve an optional design photo', () => {
+  const draft = reference();
+  const old = sheetPayload(draft,settings,true);
+  assert.equal(old.repeat_lot_no,'');
+  assert.ok(!('design_photo' in old));
+  draft.repeat_lot_no = ' ab-124 ';
+  draft.design_photo = '/9j/test';
+  const next = sheetPayload(draft,settings,true);
+  assert.equal(next.repeat_lot_no,'AB-124');
+  assert.equal(next.design_photo,draft.design_photo);
+  assert.equal(next.lot,'LOT-4640');
+  draft.repeat_lot_no = 'lot-4640';
+  assert.throws(() => sheetPayload(draft,settings,true),/different repeat/);
+});
+
 test('a positive lot net keeps each individual bale shortage and sample deduction visible', () => {
   const sheet = blankSheet(settings);
   const a = { ...newRoll(), bale:'A',metres:'102.4',p:'1' };

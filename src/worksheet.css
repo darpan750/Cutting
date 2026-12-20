@@ -36,6 +36,27 @@
 .size-list button { width:34px; height:40px; border:0; font-size:1.25rem; background:transparent; color:#075f59; }
 .size-list button:disabled { opacity:.3; }
 .size-list strong { overflow-wrap:anywhere; }
+.design-fields { grid-column:1/-1; display:grid; grid-template-columns:minmax(155px, 23%) minmax(0,1fr);
+  gap:12px 24px; align-items:center; }
+.sheet-fields .design-fields { border-top:1px solid #dbe3eb; padding-top:10px; }
+.design-picker, .design-buttons { display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-width:0; }
+.design-picker strong { margin-right:6px; }
+.design-picker .notice { flex-basis:100%; white-space:normal; }
+.design-picker input[hidden], .design-image[hidden] { display:none; }
+.design-buttons .button { display:inline-flex; align-items:center; gap:7px; }
+.design-buttons svg { flex:none; width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linejoin:round; }
+.design-picker .design-buttons .delete { color:var(--danger); border-color:#dda9b4; box-shadow:none; }
+.photo-preview { display:block; padding:2px; border:1px solid #9abbbd; background:#f7fafc; border-radius:8px; cursor:zoom-in; }
+.photo-preview img { display:block; width:62px; height:62px; object-fit:contain; border-radius:5px; }
+.facts .photo-preview img { width:112px; height:112px; }
+.design-image { display:block; width:100%; max-height:72dvh; object-fit:contain; background:#132c45; }
+.sheet-fields:has(.design-fields) { row-gap:12px; }
+@media screen and (max-width:740px) {
+  .design-fields { grid-template-columns:minmax(0,1fr); }
+  .design-picker strong { flex:1 1 50%; }
+  .design-buttons { flex-basis:100%; }
+  .design-buttons .button { flex:1; min-height:42px; white-space:nowrap; }
+}
 @media screen {
   .sheet-view { background:#edf1f7; color:#0b1424; --teal:#00796f; --line:#bfcad6; --ink:#0b1424; --aqua:#cbefeb;
     --side:clamp(10px,1.3vw,21px); --inset:clamp(12px,1.2vw,19px); }
@@ -183,6 +204,8 @@
   .roll-grid .fabric-difference { justify-content:start; }
 }
 @media print {
+  .print-design, .facts .photo-preview img { width:auto; height:auto; max-height:34mm; max-width:36mm; object-fit:contain; }
+  .photo-preview { background:none; border:0; }
   .print-sheet h2 { margin:4mm 0 1mm; break-after:avoid; }
   .print-sheet p { font-size:10pt; padding:2mm 0; border-bottom:1px solid #bcc7cd; overflow-wrap:anywhere; }
   .print-sheet table { font-size:10pt; }

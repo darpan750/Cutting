@@ -24,6 +24,10 @@ A mobile-first lot register with a React frontend and a Supabase PostgreSQL back
 
 Open **New Cutting** to record one colour and several rolls in one transaction. Cutting No. is the permanent lot number. Enter original roll metres, P (number of parts in the cloth), metres previously used for samples, and any other use.
 
+**Repeat Lot No.** is an optional reference to an earlier design, including a lot from a paper register. Use a different number from the current cutting. Search the Cutting Book for that number to find repeats.
+
+Use **Camera** to take one design photo or **Gallery** to select one from your device. Choose a supported photo of up to 25 MB. The browser saves a resized JPEG of up to 256 KiB. Tap the thumbnail to enlarge it. Choosing another photo replaces the preview. **Remove photo** clears it. Save the cutting to share it with people who can view the lot. Use **Edit lot** to change either field later. A saved draft and its photo stay on this browser until you save the cutting or clear the draft.
+
 Each new fabric roll starts with **P = 1** and one linked row in **Size-wise Cutting**. Set Parts to 2 for two rows on that bale. Two rolls with one part each give two rows. The worksheet accepts 1–250 parts per roll. Reducing Parts removes only empty rows. Clear or move any extra filled rows first. **Add Row** still lets you enter extra cuts manually. Blank cutting rows are skipped when saving.
 
 New sheets use the active size catalogue, initially 14, 16, 18 and so on up to 42. Use **Add Size** to select, sort or remove columns. Admins can type new labels separated by commas. These join the shared catalogue when the cutting is saved. Saved drafts keep their own rows and sizes.

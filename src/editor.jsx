@@ -3,6 +3,8 @@ import { rpc } from './api.js';
 import { fieldLabel, fieldVisible, number, quantitiesForSave, roundMetres, today } from './model.js';
 import { DataTable, Dialog, ErrorNotice, Field } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
+import { DesignFields } from './design.jsx';
+import { designPayload } from './worksheet.js';
 
 export const entityName = { lot: 'Lot', colour: 'Colour', batch: 'Fabric batch', cut: 'Cutting entry', jobwork: 'Jobwork entry' };
 
@@ -66,6 +68,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
   const { entity, row, operation = row ? 'update' : 'create' } = editor;
   const [draft, setDraft] = useState(() => initialDraft(entity, row, record));
   const [busy, setBusy] = useState(false);
+  const [working,setWorking] = useState(false);
   const [error, setError] = useState(null);
   const [conflict, setConflict] = useState(false);
   const [addingSize,setAddingSize] = useState(false);
@@ -90,7 +93,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
 
   async function submit(event) {
     event.preventDefault();
-    if (busy || stale) return;
+    if (busy || working || stale) return;
     setBusy(true);
     setError(null);
     const lot = record?.lot.lot_no || draft.lot_no?.trim().toUpperCase();
@@ -119,7 +122,10 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
           .map(field => [field.id,draft.extra[field.id]]));
       }
       if (!lot) throw new Error('Lot number is required.');
-      if (rollExtras && operation === 'update') await rpc('edit_roll',{ lot,expected:baseRevision,payload });
+      if (entity === 'lot' && !confirmOnly) {
+        Object.assign(payload,designPayload(draft,lot));
+        await rpc('save_lot_details',{ lot,expected:baseRevision ?? null,payload });
+      } else if (rollExtras && operation === 'update') await rpc('edit_roll',{ lot,expected:baseRevision,payload });
       else await rpc('change_lot', { lot, expected:baseRevision ?? null, entity, operation, payload });
       saved(lot, `${entityName[entity]} ${confirmOnly ? operation === 'restore' ? 'restored' : entity === 'lot' ? 'archived' : 'deleted' : 'saved'}.`);
     } catch (failure) {
@@ -130,13 +136,15 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
     }
   }
 
-  return <Dialog title={balanceOnly ? 'Add balance pieces' : `${action} ${entityName[entity].toLowerCase()}`} close={close} busy={busy}>
+  return <Dialog title={balanceOnly ? 'Add balance pieces' : `${action} ${entityName[entity].toLowerCase()}`} close={close} busy={busy || working}>
     <form onSubmit={submit}>
       <div className="dialog-body">
         {stale && <p className="notice error" role="alert">This lot changed on another device. Your draft is still visible. Review or copy your values, then close and reopen the form using the latest record.</p>}
         <ErrorNotice error={error} />
         {confirmOnly ? <p>{entity === 'lot' ? operation === 'restore' ? 'Restore this lot to the active register and production reports?' : 'Delete this lot from the active register and reports? An admin can recover it from Lots → Archived.' : 'Delete this entry from the lot? The previous values will remain in the audit history.'}</p> : <fieldset disabled={busy}>
           <div className="form-grid">
+            {entity === 'lot' && <DesignFields {...{ draft,working,setWorking }}
+              update={changes => setDraft(current => ({ ...current,...changes }))}/>}
             {entity === 'batch' && <Field label={labelFor('colour_id','Colour')} required value={draft.colour_id} change={value => setValue('colour_id',value)} options={[
               ['', 'Select colour'], ...record.colours.map(colour => [colour.id,colour.name]),
             ]} />}
@@ -176,8 +184,8 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
           </div>}
         </fieldset>}
       </div>
-      <div className="dialog-footer"><button type="button" className="button" onClick={close} disabled={busy}>Cancel</button>
-        <button className={`button ${operation === 'delete' ? 'danger' : 'primary'}`} disabled={busy || stale}>
+      <div className="dialog-footer"><button type="button" className="button" onClick={close} disabled={busy || working}>Cancel</button>
+        <button className={`button ${operation === 'delete' ? 'danger' : 'primary'}`} disabled={busy || working || stale}>
           {busy ? 'Saving…' : confirmOnly ? action : 'Save record'}
         </button></div>
     </form>

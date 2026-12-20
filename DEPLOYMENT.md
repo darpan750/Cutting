@@ -15,8 +15,11 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 3. [`supabase/migrations/202611210003_field_visibility.sql`](supabase/migrations/202611210003_field_visibility.sql)
 4. [`supabase/migrations/202612190001_cutting_sheet.sql`](supabase/migrations/202612190001_cutting_sheet.sql)
 5. [`supabase/migrations/202612190002_default_sizes.sql`](supabase/migrations/202612190002_default_sizes.sql)
+6. [`supabase/migrations/202612200001_lot_design.sql`](supabase/migrations/202612200001_lot_design.sql)
 
-For a register already running the field visibility release, apply files 4 and 5. If the cutting sheet is already installed, apply only file 5. It inserts missing even sizes 14–26 and positions active sizes in that range just before the original 28–42 defaults. Existing size IDs, activation settings and saved cuttings are preserved. The settings revision advances once if the catalogue changes. If the website must be rolled back, leave these migrations in place.
+Apply only migrations that have not yet run. A register with the automatic part rows and default sizes needs just file 6. Run it before publishing the frontend. It adds the optional repeat number, photo storage, access rules and transactional save functions. Photos count toward database storage. Include the `lot_photos` table in database backups. No public storage bucket is needed.
+
+File 5 inserts missing even sizes 14–26 and positions active sizes in that range just before the original 28–42 defaults. Existing size IDs, activation settings and saved cuttings are preserved. The settings revision advances once if the catalogue changes. If the website must be rolled back, leave these migrations in place.
 
 For a fresh Supabase project, these migrations create the register, permissions, audit triggers, transactional write functions, report queries, and Realtime publication entries. Apply each migration once. Leave `public` enabled for the Data API. The migration uses Supabase’s `supabase_realtime` publication. [Supabase Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes).
 

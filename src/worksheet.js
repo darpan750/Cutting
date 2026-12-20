@@ -7,7 +7,7 @@ export const newBalance = roll => ({ id:crypto.randomUUID(), roll, size:'', piec
 export function blankSheet(settings) {
   const roll = newRoll();
   return {
-    lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', lay:'', multiplier:'2',
+    lot_no:'', repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', lay:'', multiplier:'2',
     sizes:settings.sizes.filter(s => s.active).map(s => s.label),
     rolls:[roll], rows:[newRow(roll.id)], balances:[newBalance(roll.id)],
   };
@@ -111,6 +111,15 @@ function check(value, label, max = 100000000, whole = false) {
     throw new Error('Check ' + label + '. Use ' + (whole ? 'whole numbers' : 'up to three decimal places') + ' from 0 to ' + max + '.');
 }
 
+export function designPayload(draft,lot) {
+  const ref = (draft.repeat_lot_no ?? '').trim().toUpperCase();
+  if (ref && (ref === lot || ref.length > 60))
+    throw new Error('Enter a different repeat lot number of up to 60 characters.');
+  const result = { repeat_lot_no:ref };
+  if (draft.design_photo !== undefined) result.design_photo = draft.design_photo;
+  return result;
+}
+
 export function sheetPayload(sheet, settings, isAdmin) {
   const lot = sheet.lot_no.trim().toUpperCase();
   if (!lot || !sheet.cutting_date || !sheet.colour.trim()) throw new Error('Enter the cutting number, date and colour.');
@@ -165,7 +174,7 @@ export function sheetPayload(sheet, settings, isAdmin) {
       balance_used:Number(item.metres), remarks:item.details.trim(),
       quantities:[{ size:item.size,pieces:0,balance_pieces:Number(item.pieces) }] });
   });
-  return { lot, cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
+  return { lot, ...designPayload(sheet,lot), cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
     fit:sheet.fit.trim(), multiplier:Number(sheet.multiplier), sizes:sheet.sizes, rolls, cuts };
 }
 

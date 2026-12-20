@@ -3,6 +3,7 @@ import { rpc } from './api.js';
 import { fieldLabel, fieldVisible, number } from './model.js';
 import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
+import { DesignFields } from './design.jsx';
 import { addRoll, blankSheet, maxParts, measure, newBalance, newRow, removeRoll, setParts, sheetPayload } from './worksheet.js';
 
 const decimal = { type:'number', inputMode:'decimal', min:0, step:0.001, max:100000000 };
@@ -100,6 +101,8 @@ function PrintSheet({ sheet, data }) {
   const bale = id => sheet.rolls.find(r => r.id === id)?.bale;
   return <section className="print-only print-sheet">
     <h1>Jeans Cutting Book · {sheet.lot_no || 'Draft'}</h1>
+    {sheet.repeat_lot_no && <p>Repeat Lot No. {sheet.repeat_lot_no}</p>}
+    {sheet.design_photo && <img className="print-design" src={'data:image/jpeg;base64,' + sheet.design_photo} alt="Design photo"/>}
     <p>{[sheet.cutting_date,sheet.sort_no && 'Sort ' + sheet.sort_no,sheet.colour,sheet.fit,sheet.lay && 'Lay ' + m(sheet.lay)].filter(Boolean).join(' · ')}</p>
     <h2>Fabric difference by bale</h2>
     <DataTable label="Print rolls" headings={['Bale No.','Parts','Inward','Main cutting','Sample','Balance cutting','Other','Total used','Difference']}>
@@ -145,6 +148,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   const [error, setError] = useState(initial.error);
   const [modal, setModal] = useState('');
   const [busy, setBusy] = useState(false);
+  const [working,setWorking] = useState(false);
   const notice = useRef(null);
   const data = measure(sheet);
   const close = () => setModal('');
@@ -157,12 +161,12 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   </select>;
   const dirty = sheet !== (stored || baseline);
   useEffect(() => {
-    if (!dirty && !busy) return;
+    if (!dirty && !busy && !working) return;
     function warn(e) { e.preventDefault(); e.returnValue = true; }
     function follow(e) {
       const target = e.target.closest('a[href^="#/"]');
       if (!target || target.hash === location.hash || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (busy || !window.confirm('Leave this cutting and lose changes since the last saved draft?')) e.preventDefault();
+      if (busy || working || !window.confirm('Leave this cutting and lose changes since the last saved draft?')) e.preventDefault();
     }
     window.addEventListener('beforeunload',warn);
     document.addEventListener('click',follow,true);
@@ -170,7 +174,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
       window.removeEventListener('beforeunload',warn);
       document.removeEventListener('click',follow,true);
     };
-  },[dirty,busy]);
+  },[dirty,busy,working]);
   useEffect(() => { if (error) notice.current?.scrollIntoView({ block:'center' }); },[error]);
 
   function remove(list,id) {
@@ -200,7 +204,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   }
   async function submit(e) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || working) return;
     setError(null);
     try {
       const payload = sheetPayload(sheet,settings,isAdmin);
@@ -210,7 +214,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
         if (!window.confirm('Check fabric usage by bale.\n\n' + details.join('\n') + '\n\nSave with this shortage?')) return;
       }
       setBusy(true);
-      const lot = await rpc('save_cutting_sheet',{ sheet:payload });
+      const lot = await rpc('save_cutting_design',{ sheet:payload });
       let text = 'Cutting saved.';
       try { localStorage.removeItem(key); } catch { text += ' Clear the local draft before starting another cutting.'; }
       saved(lot,text);
@@ -227,7 +231,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
     <PrintSheet sheet={sheet} data={data}/>
     <form className="worksheet no-print" onSubmit={submit}>
       <div className="sheet-heading"><h1>New Cutting</h1><span className="draft-tag">{sheet === stored ? 'Draft saved' : 'Draft'}</span>
-        {(stored || dirty) && <button type="button" className="clear-sheet" onClick={reset} disabled={busy}>Clear sheet</button>}</div>
+        {(stored || dirty) && <button type="button" className="clear-sheet" onClick={reset} disabled={busy || working}>Clear sheet</button>}</div>
       <div ref={notice}><ErrorNotice error={error}/></div>
       <fieldset disabled={busy}>
         <div className="sheet-card sheet-fields">
@@ -237,6 +241,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
           {field('colour',label('colour','name','Colour'),{ list:'colours',maxLength:100,required:true,placeholder:'Select or type' })}
           {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ list:'fits',maxLength:250,placeholder:'Select or type' })}
           {show('cut','marker_metres') && field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,placeholder:'0.00' })}
+          <DesignFields draft={sheet} {...{ update,working,setWorking }}/>
           <datalist id="colours">{['Black','Blue','Dark Blue','Grey','Indigo','Light Blue','White'].map(s => <option key={s}>{s}</option>)}</datalist>
           <datalist id="fits">{['Wide Leg','Straight','Slim','Skinny','Relaxed','Bootcut','Regular'].map(s => <option key={s}>{s}</option>)}</datalist>
         </div>
@@ -301,13 +306,13 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
         </section>
         <Summary {...{ sheet,data,update }}/>
       </fieldset>
-      <div className="sheet-actions"><button className="button" type="button" onClick={() => window.print()}>
+      <div className="sheet-actions"><button className="button" type="button" disabled={working} onClick={() => window.print()}>
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
           <path d="M6 9V3h12v6M6 17H2V9h20v8h-4M6 14h12v8H6zM17 12h2"/>
         </svg>Print PDF</button>
         {message && <span role="status">{message}</span>}
-        <button className="button" type="button" disabled={busy} onClick={saveDraft}>Save Draft</button>
-        <button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save Cutting'}</button>
+        <button className="button" type="button" disabled={busy || working} onClick={saveDraft}>Save Draft</button>
+        <button className="button primary" disabled={busy || working}>{busy ? 'Saving…' : 'Save Cutting'}</button>
       </div>
     </form>
     {modal === 'sizes' && <SizePicker catalogue={settings.sizes} selected={sheet.sizes} inUse={used} isAdmin={isAdmin}

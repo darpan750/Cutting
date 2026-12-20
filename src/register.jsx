@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { checked, client, rpc, useResource } from './api.js';
 import { LotEditor } from './editor.jsx';
+import { SavedPhoto } from './design.jsx';
 import { lotSizes } from './worksheet.js';
 import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
 import { DataTable, Empty, ErrorNotice, FabricDifference, Facts, Field, Panel, metres } from './ui.jsx';
@@ -11,7 +12,7 @@ const statusLabel = lot => lot.archived ? 'Archived' : lot.status === 'complete'
 function LotList({ rows, settings }) {
   if (!rows.length) return <Empty>No lots match this view.</Empty>;
   return <div className="lot-list">{rows.map(lot => <a href={lotHref(lot.lot_no)} key={lot.lot_no} className="lot-row">
-    <div><strong>Lot {lot.lot_no}</strong><span>{dateLabel(lot.cutting_date)}{fieldVisible(settings,'lot','style_no') && lot.style_no && ` · ${fieldLabel(settings,'lot','style_no','Style')} ${lot.style_no}`}{fieldVisible(settings,'lot','order_no') && lot.order_no && ` · ${fieldLabel(settings,'lot','order_no','Order')} ${lot.order_no}`}</span></div>
+    <div><strong>Lot {lot.lot_no}</strong><span>{dateLabel(lot.cutting_date)}{lot.repeat_lot_no && ` · Repeat of ${lot.repeat_lot_no}`}{fieldVisible(settings,'lot','style_no') && lot.style_no && ` · ${fieldLabel(settings,'lot','style_no','Style')} ${lot.style_no}`}{fieldVisible(settings,'lot','order_no') && lot.order_no && ` · ${fieldLabel(settings,'lot','order_no','Order')} ${lot.order_no}`}</span></div>
     <div><strong>{number(lot.pieces)} pcs</strong><span className={`badge ${statusLabel(lot).toLowerCase()}`}>{statusLabel(lot)}</span></div>
   </a>)}</div>;
 }
@@ -57,7 +58,7 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
       <form className="filters" onSubmit={event => { event.preventDefault(); setPage(0); setFilters({ ...draft }); }}>
         <div className="form-grid">
           {[
-            ['term','Search lot records',{ type:'search', placeholder:'Lot number, date or reference' }],
+            ['term','Search lot records',{ type:'search', placeholder:'Lot, repeat lot, date or reference' }],
             ['start_on','Lot date from',{ type:'date', max:draft.end_on || undefined }], ['end_on','Lot date to',{ type:'date', min:draft.start_on || undefined }],
             ...(fieldVisible(settings,'lot','style_no') ? [['style',fieldLabel(settings,'lot','style_no','Style')]] : []),
             ['colour',fieldLabel(settings,'colour','name','Colour')], ['state',fieldLabel(settings,'lot','status','Status'),{ options:[['','All active'],['open','Open'],['complete','Complete'],...(isAdmin ? [['archived','Archived']] : [])] }],
@@ -323,6 +324,8 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <div className="metrics lot-metrics">{[['Total pieces',number(summary.pieces)],['Fabric inward',`${number(summary.inward)} m`],['Net fabric difference',metres(summary.remaining)],['Cutting entries',number(record.cuts.length)]].map(([label,value],index) =>
       <div key={label} className={`metric ${index === 0 ? 'featured' : ''}`}><span>{label}</span><strong>{value}</strong></div>)}</div>
     <Panel title="Lot details"><Facts rows={[
+      ['Repeat Lot No.',lot.repeat_lot_no],
+      ['Design photo',lot.design_photo_id && <SavedPhoto lot={lot}/>],
       ...visibleFacts(settings,'lot',[
         ['register_no','Register no.',lot.register_no],['order_no','Order / soft no.',lot.order_no],['style_no','Style',lot.style_no],
         ['fit','Fit',lot.fit],['item','Item',lot.item],['party','Party',lot.party],['sort_no','Sort no.',lot.sort_no],['cutting_master','Cutting master',lot.cutting_master],

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { readableError } from './model.js';
 
 export const metres = value => Number(value).toLocaleString('en-IN',{ minimumFractionDigits:2, maximumFractionDigits:3 }) + ' m';
@@ -44,11 +44,12 @@ export function Empty({ children }) {
 
 export function Dialog({ title, close, busy, children }) {
   const element = useRef(null);
+  const heading = useId();
   useEffect(() => {
     element.current.showModal();
   }, []);
-  return <dialog ref={element} aria-labelledby="dialog-heading" onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
-    <div className="dialog-heading"><h2 id="dialog-heading">{title}</h2><button className="button small" type="button" disabled={busy} onClick={close}>Close</button></div>
+  return <dialog ref={element} aria-labelledby={heading} onCancel={event => { event.preventDefault(); if (!busy) close(); }}>
+    <div className="dialog-heading"><h2 id={heading}>{title}</h2><button className="button small" type="button" disabled={busy} onClick={close}>Close</button></div>
     {children}
   </dialog>;
 }
