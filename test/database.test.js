@@ -32,6 +32,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(defaults);
     assert.deepEqual((await database.query("select id,position from public.sizes where label='26'")).rows,[{ ...existing,position:7 }]);
     await database.exec(await readFile(new URL('../supabase/migrations/202612200001_lot_design.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612200002_lot_roles.sql',import.meta.url),'utf8'));
     assert.equal((await database.query('select revision from public.book_settings')).rows[0].revision,2);
     await database.query('insert into auth.users values ($1),($2),($3),($4)',[admin,staff,viewer,unassigned]);
     await database.query("insert into public.members(user_id,display_name,role) values ($1,'Admin','admin'),($2,'Staff','staff'),($3,'Viewer','viewer')",[admin,staff,viewer]);
@@ -77,7 +78,10 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await assert.rejects(database.query("update public.lots set revision=77 where lot_no='A-100'"),{ code:'42501' });
 
     await login(viewer);
-    assert.equal((await record('A-100')).lot.revision,4);
+    assert.equal(await record('A-100'),null);
+    assert.equal((await database.query('select * from public.cut_quantities')).rows.length,0);
+    assert.equal((await database.query("select public.book_dashboard()->>'lots' as lots")).rows[0].lots,'0');
+    assert.equal((await database.query("select public.production_report('size',null,null,'','')->>'total' as total")).rows[0].total,'0');
     await assert.rejects(change('A-100',4,'lot','update',{ remarks:'edit' }),{ code:'42501' });
     await assert.rejects(database.query("select public.change_field_layout(2,array['lot.fit'],'{}')"),{ code:'42501' });
     await login(unassigned);
@@ -181,7 +185,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.ok(!JSON.stringify((await database.query("select * from public.audit_history where lot_no='R-01'")).rows).includes(bytes));
     await assert.rejects(database.query("update public.lot_photos set jpeg=null"),{ code:'42501' });
     await login(viewer);
-    assert.equal(await photo('R-01',id),bytes);
+    assert.equal(await photo('R-01',id),null);
     await assert.rejects(saveDesign({ ...design,lot:'R-02' }),{ code:'42501' });
     await assert.rejects(details('R-01',designed.revision,{ design_photo:null }),{ code:'42501' });
     await login(unassigned);
@@ -204,6 +208,57 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.equal((await database.query("select * from public.lot_photos where lot_no='R-01'")).rows.length,0);
     await details('EMPTY-1',null,{ ...input,repeat_lot_no:'A-100',design_photo:bytes });
     assert.equal((await record('EMPTY-1')).lot.repeat_lot_no,'A-100');
+
+    // Exercise the entire lifecycle with a staff-created cutting and photo.
+    await login(staff);
+    await saveDesign({ ...design,lot:'LOCK' });
+    const before = await record('LOCK');
+    const lockId = before.lot.design_photo_id;
+    const setState = (revision,status) => change('LOCK',revision,'lot','update',{ status });
+    const signal = async () => (await database.query('select changed_at::text from public.archive_signal')).rows[0].changed_at;
+    const initialSignal = await signal();
+    await assert.rejects(setState(before.lot.revision,'complete'),{ code:'42501' });
+    await assert.rejects(details('LOCK',before.lot.revision,{ status:'complete' }),{ code:'42501' });
+    await login(admin);
+    const closed = await setState(before.lot.revision,'complete');
+    const closedSignal = await signal();
+    assert.notEqual(closedSignal,initialSignal);
+    await login(staff);
+    assert.equal((await record('LOCK')).lot.status,'complete');
+    await assert.rejects(details('LOCK',before.lot.revision,{ remarks:'stale' }),{ code:'40001' });
+    await assert.rejects(setState(closed,'open'),{ code:'42501' });
+    await assert.rejects(details('LOCK',closed,{ design_photo:null,remarks:'forbidden' }),{ code:'42501' });
+    await assert.rejects(change('LOCK',closed,'colour','create',{ name:'Red' }),{ code:'42501' });
+    await assert.rejects(database.query("select public.edit_roll('LOCK',$1,$2)",[closed,JSON.stringify({ ...before.batches[0],metres:77 })]),{ code:'42501' });
+    const after = await record('LOCK');
+    assert.equal(after.lot.revision,closed);
+    assert.deepEqual(after.colours,before.colours);
+    assert.deepEqual(after.batches,before.batches);
+    await login(admin);
+    await details('LOCK',closed,{ remarks:'admin correction' });
+    await login(viewer);
+    assert.equal((await record('LOCK')).lot.remarks,'admin correction');
+    assert.equal(await photo('LOCK',lockId),bytes);
+    assert.deepEqual((await database.query('select lot_no from public.lots')).rows,[{ lot_no:'LOCK' }]);
+    assert.deepEqual((await database.query('select distinct lot_no from public.cuts')).rows,[{ lot_no:'LOCK' }]);
+    assert.equal((await database.query('select * from public.audit_history')).rows.length,0);
+    assert.equal((await database.query("select public.lot_search('',null,null,'','','',0)->>'count' as n")).rows[0].n,'1');
+    assert.equal((await database.query("select public.production_report('size',null,null,'','')->>'total' as total")).rows[0].total,'20');
+    await assert.rejects(change('LOCK',closed+1,'colour','create',{ name:'Red' }),{ code:'42501' });
+    await login(admin);
+    await change('LOCK',closed+1,'lot','delete',{});
+    await login(viewer);
+    assert.equal(await record('LOCK'),null);
+    await login(admin);
+    await change('LOCK',closed+2,'lot','restore',{});
+    const restoredSignal = await signal();
+    const reopened = await setState(closed+3,'open');
+    assert.notEqual(await signal(),restoredSignal);
+    await login(viewer);
+    assert.equal(await record('LOCK'),null);
+    assert.equal(await photo('LOCK',lockId),null);
+    await login(staff);
+    assert.equal(await change('LOCK',reopened,'colour','create',{ name:'Red' }),reopened+1);
   } finally {
     await database.close();
   }

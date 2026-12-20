@@ -16,8 +16,11 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 4. [`supabase/migrations/202612190001_cutting_sheet.sql`](supabase/migrations/202612190001_cutting_sheet.sql)
 5. [`supabase/migrations/202612190002_default_sizes.sql`](supabase/migrations/202612190002_default_sizes.sql)
 6. [`supabase/migrations/202612200001_lot_design.sql`](supabase/migrations/202612200001_lot_design.sql)
+7. [`supabase/migrations/202612200002_lot_roles.sql`](supabase/migrations/202612200002_lot_roles.sql)
 
-Apply only migrations that have not yet run. A register with the automatic part rows and default sizes needs just file 6. Run it before publishing the frontend. It adds the optional repeat number, photo storage, access rules and transactional save functions. Photos count toward database storage. Include the `lot_photos` table in database backups. No public storage bucket is needed.
+Apply only migrations that have not yet run. A register with repeat lots and design photos needs just file 7. Run it before publishing the frontend. It restricts viewer access and locks closed lots for staff. The existing `complete` status means closed. Existing records and membership assignments are preserved.
+
+File 6 adds the optional repeat number, photo storage, access rules and transactional save functions. Photos count toward database storage. Include the `lot_photos` table in database backups. No public storage bucket is needed.
 
 File 5 inserts missing even sizes 14–26 and positions active sizes in that range just before the original 28–42 defaults. Existing size IDs, activation settings and saved cuttings are preserved. The settings revision advances once if the catalogue changes. If the website must be rolled back, leave these migrations in place.
 
@@ -59,7 +62,7 @@ Use a test Supabase project or agree on a uniquely numbered test lot before tryi
 
 1. Sign in as staff on two phones. Create a lot on phone A and check that it appears on phone B. Add a colour, batch and cut on A and check B again.
 2. Open the same lot edit form on both phones. Save on A, then try to save older values on B. B should show a conflict or stale-draft warning, and the saved values from A should remain.
-3. Confirm that a viewer can read, print and download reports. Confirm that a user without active membership cannot open the register. As admin, check the audit history for the staff changes.
+3. As admin, close a lot with a positive cutting quantity while staff have it open. Confirm staff can read it but cannot save edits. Verify a viewer can only search and view closed lots. Reopen the lot and check that staff can edit and viewers lose access, including by direct link. Confirm that a user without active membership cannot open the register. As admin, check the audit history for the staff changes.
 4. Enter a ratio-based cut and a separate balance quantity. Compare the lot total and fabric reconciliation with the paper register. Run all report groups and open the downloaded PDF and `.xlsx` file. Confirm that expected names render on the report device. Print a lot and confirm the selected paper size and scaling.
 5. Install from Chrome or Edge, or use Safari **Share → Add to Home Screen** on iPhone. Reopen from the icon and verify the lot is still there. Disconnect and confirm the offline notice, then reconnect and confirm live refresh.
 6. Review the size list, confirmed custom fields, and jobwork amount convention with the cutting team before entering production records.

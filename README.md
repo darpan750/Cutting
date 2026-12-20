@@ -45,7 +45,7 @@ To start a lot without cutting quantities, use **Cutting Book → Create empty l
 1. Create a lot and enter the dates and order details. Lot numbers are trimmed and stored in uppercase. The number stays fixed after creation.
 2. In the lot, add a colour, then add one or more fabric batches for that colour.
 3. Add a cutting entry, select its batch, and enter the size quantities. For ratio entries, add layers and a ratio for each relevant size. Enter the material used in the main and balance cuts. The form can copy marker length × layers into main metres for review.
-4. Review the lot reconciliation, add jobwork and remarks, then mark the lot complete from **Edit lot** once it has positive cutting quantities.
+4. Review the lot reconciliation, add jobwork and remarks, then ask an admin to select **Close lot** on the lot page. Closing requires a positive cutting quantity. Previously completed lots appear as **Closed**.
 5. Use **Print lot** for the register and **Reports** for PDFs and Excel workbooks. The report date range uses each cutting entry’s date. Lot-search date range uses the lot date. Lot search accepts dates in `YYYY-MM-DD`.
 
 ### Register conventions
@@ -60,9 +60,11 @@ To start a lot without cutting quantities, use **Cutting Book → Create empty l
 
 | Role | Access |
 | --- | --- |
-| Admin | Full register access. Deletes linked records in reverse order, archives or restores lots, configures the register, assigns roles, and sees the full audit history. |
-| Staff | Creates and updates lots, colours, batches, cutting entries and jobwork. Views and exports production. |
-| Viewer | Reads the active lot register and lot history, and prints or exports reports. |
+| Admin | Full register access. Closes, reopens, edits, archives and restores lots, manages members and settings, and sees the full audit history. |
+| Staff | Creates lots and adds or edits entries on open lots. Can read closed lots and run reports. Cannot close, reopen, delete or restore records. |
+| Viewer | Can only search and view closed, unarchived lots and their design photos. No editing, history, reports or settings in the app. |
+
+An admin can correct a closed lot directly. **Reopen lot** lets staff resume work and removes the lot from viewer access until it is closed again. Removing the final cutting quantities also reopens a lot. Assign access under **Settings → Members**.
 
 Every production mutation goes through a PostgreSQL transaction. The database locks the lot and compares its revision with the one the editor opened. If someone saves first, the second save is rejected and its draft stays visible for review. Close and reopen the editor to see the current record before reapplying changes. With Supabase Realtime, foreground devices refresh when the register changes. Focus, reconnect, and a periodic refresh catch missed events.
 

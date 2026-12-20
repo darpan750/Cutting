@@ -51,6 +51,11 @@ function SettingsEditor({ editor, settings, close, saved }) {
               readOnly={row !== blankMember} pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" />
             <Field label="Display name" value={draft.display_name} change={value => setValue('display_name',value)} required maxLength={120} />
             <Field label="Role" value={draft.role} change={value => setValue('role',value)} options={[[ 'viewer','Viewer' ],['staff','Staff'],['admin','Admin']]} />
+            <p className="notice">{{
+              admin:'Full access, including closing and reopening lots and managing members.',
+              staff:'Can add entries and edit open lots. Closed lots are read-only.',
+              viewer:'Can only search and view closed lots.',
+            }[draft.role]}</p>
             <Field label="Status" value={String(draft.active)} change={value => setValue('active',value === 'true')} options={booleanOptions} />
           </>}
           {action === 'book' && <Field label="Business name" value={draft.business_name} change={value => setValue('business_name',value)} required maxLength={120} />}

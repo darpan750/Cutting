@@ -58,14 +58,14 @@ export const registerFields = Object.fromEntries(Object.entries(entryFields).map
 function initialDraft(entity, row, record) {
   if (row) return { ...row, quantities: Object.fromEntries((row.quantities || []).map(quantity => [quantity.size_id,quantity])) };
   const defaults = {
-    lot: { cutting_date:today(), status:'open' }, colour: { name:'' }, batch: {},
+    lot: { cutting_date:today() }, colour: { name:'' }, batch: {},
     cut: { cut_on:record?.lot.cutting_date || today(), method:'actual', main_used:0, balance_used:0, waste_metres:0, quantities:{} },
     jobwork: { issued_on:today(), received:0, damaged:0, rate:0 },
   };
   return { ...defaults[entity], extra:{} };
 }
 
-export function LotEditor({ editor, record, settings, isAdmin, baseRevision, currentRevision, close, saved }) {
+export function LotEditor({ editor, record, settings, isAdmin, baseRevision, currentRevision, locked, close, saved }) {
   const { entity, row, operation = row ? 'update' : 'create' } = editor;
   const [draft, setDraft] = useState(() => initialDraft(entity, row, record));
   const [busy, setBusy] = useState(false);
@@ -76,8 +76,9 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
   const [updatedBook,setUpdatedBook] = useState(null);
   const book = updatedBook?.revision > settings.revision ? updatedBook : settings;
   const balanceOnly = editor.balanceOnly;
-  const action = { create:'Add', update:'Edit', delete:'Delete', restore:'Restore' }[operation];
-  const confirmOnly = operation === 'delete' || operation === 'restore';
+  const action = { create:'Add', update:'Edit', delete:'Delete', restore:'Restore', close:'Close', reopen:'Reopen' }[operation];
+  const statusChange = operation === 'close' || operation === 'reopen';
+  const confirmOnly = statusChange || operation === 'delete' || operation === 'restore';
   const stale = conflict || (baseRevision != null && currentRevision !== baseRevision);
   const sizes = book.sizes.filter(size => size.active || draft.quantities?.[size.id]);
   const fields = entryFields[entity];
@@ -94,12 +95,18 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
 
   async function submit(event) {
     event.preventDefault();
-    if (busy || working || stale) return;
+    if (busy || working || stale || locked) return;
     setBusy(true);
     setError(null);
     const lot = record?.lot.lot_no || draft.lot_no?.trim().toUpperCase();
     let payload = { id:row?.id };
     try {
+      if (statusChange) {
+        const status = operation === 'close' ? 'complete' : 'open';
+        await rpc('change_lot',{ lot,expected:baseRevision,entity:'lot',operation:'update',payload:{ status } });
+        saved(lot, operation === 'close' ? 'Lot closed.' : 'Lot reopened.');
+        return;
+      }
       if (!confirmOnly) {
         for (const [name,label,attributes] of fields) {
           if (name === 'lot_no' || (operation === 'update' && !isVisible(name))) continue;
@@ -107,7 +114,6 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
           if (attributes?.required && String(value ?? '').trim() === '') throw new Error(`${labelFor(name,label)} is required.`);
           payload[name] = ['number','date'].includes(attributes?.type) && (value == null || value === '') ? null : value ?? '';
         }
-        if (entity === 'lot' && row) payload.status = draft.status;
         if (entity === 'batch') payload.colour_id = draft.colour_id;
         if (rollExtras) Object.assign(payload,{ p_count:draft.p_count === '' ? null : draft.p_count,
           sample_metres:draft.sample_metres || 0,other_metres:draft.other_metres || 0 });
@@ -140,9 +146,13 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
   return <Dialog title={balanceOnly ? 'Add balance pieces' : `${action} ${entityName[entity].toLowerCase()}`} close={close} busy={busy || working}>
     <form onSubmit={submit}>
       <div className="dialog-body">
-        {stale && <p className="notice error" role="alert">This lot changed on another device. Your draft is still visible. Review or copy your values, then close and reopen the form using the latest record.</p>}
+        {locked ? <p className="notice error" role="alert">An admin closed this lot. Your draft is still visible, but you can no longer save it.</p> :
+          stale && <p className="notice error" role="alert">This lot changed on another device. Your draft is still visible. Review or copy your values, then close and reopen the form using the latest record.</p>}
         <ErrorNotice error={error} />
-        {confirmOnly ? <p>{entity === 'lot' ? operation === 'restore' ? 'Restore this lot to the active register and production reports?' : 'Delete this lot from the active register and reports? An admin can recover it from Lots → Archived.' : 'Delete this entry from the lot? The previous values will remain in the audit history.'}</p> : <fieldset disabled={busy}>
+        {statusChange ? <p><strong>{action} lot {row.lot_no}?</strong> {operation === 'close'
+          ? 'Staff will lose edit access and viewers will be able to see this lot. Admins can still edit it.'
+          : 'Staff will be able to make changes again and viewers will lose access to this lot.'}</p> :
+          confirmOnly ? <p>{entity === 'lot' ? operation === 'restore' ? 'Restore this lot to the active register and production reports?' : 'Delete this lot from the active register and reports? An admin can recover it from Lots → Archived.' : 'Delete this entry from the lot? The previous values will remain in the audit history.'}</p> : <fieldset disabled={busy || locked}>
           <div className="form-grid">
             {entity === 'lot' && <DesignFields {...{ draft,settings,working,setWorking }}
               update={changes => setDraft(current => editDraft(current,changes))}/>}
@@ -162,8 +172,6 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
               value={draft[key]} change={value => setValue(key,value)} readOnly={key === 'lot_no' && !!row} />)}
             {rollExtras && [['p_count','P (Parts)',integer],['sample_metres','Sample used (m)',decimal],['other_metres','Other (m)',decimal]]
               .map(([key,label,props]) => <Field key={key} label={label} {...props} value={draft[key]} change={value => setValue(key,value)}/>)}
-            {entity === 'lot' && row && <Field label={labelFor('status','Status')} value={draft.status} change={value => setValue('status',value)}
-              options={[[ 'open','Open' ],['complete','Complete']]} />}
             {settings.field_definitions.filter(field => field.scope === entity && field.active).map(field =>
               <Field key={field.id} label={field.label} maxLength={2000} value={draft.extra?.[field.id]}
                 change={value => setDraft(current => ({ ...current, extra:{ ...current.extra, [field.id]:value } }))} />)}
@@ -186,8 +194,8 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
         </fieldset>}
       </div>
       <div className="dialog-footer"><button type="button" className="button" onClick={close} disabled={busy || working}>Cancel</button>
-        <button className={`button ${operation === 'delete' ? 'danger' : 'primary'}`} disabled={busy || working || stale}>
-          {busy ? 'Saving…' : confirmOnly ? action : 'Save record'}
+        <button className={`button ${operation === 'delete' ? 'danger' : 'primary'}`} disabled={busy || working || stale || locked}>
+          {busy ? 'Saving…' : statusChange ? action + ' lot' : confirmOnly ? action : 'Save record'}
         </button></div>
     </form>
     {addingSize && <SizePicker catalogue={book.sizes} selected={[]} isAdmin={isAdmin} addingToBook close={() => setAddingSize(false)}

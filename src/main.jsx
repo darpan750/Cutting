@@ -113,7 +113,7 @@ function useInstall() {
 }
 
 function Workspace({ session, signOut }) {
-  const [page, parameter, extra] = useRoute();
+  const [route, routeParameter, extra] = useRoute();
   const [signal, setSignal] = useState(0);
   const [message, setMessage] = useState('');
   const [signOutError, setSignOutError] = useState(null);
@@ -126,6 +126,8 @@ function Workspace({ session, signOut }) {
   const book = useResource(loadBook,'book',signal);
   const role = member.data?.active ? member.data.role : null;
   const canWrite = role === 'staff' || role === 'admin';
+  const page = role === 'viewer' ? 'lots' : route;
+  const parameter = page === route ? routeParameter : '';
   const settings = book.data;
   const logout = async () => {
     try { await signOut(); }
@@ -145,7 +147,7 @@ function Workspace({ session, signOut }) {
     <button className="button" onClick={logout}>Sign out</button>
   </Welcome>;
 
-  const navigation = [...(canWrite ? [['new','New Cutting']] : []),['lots','Cutting Book'],['reports','Reports']];
+  const navigation = canWrite ? [['new','New Cutting'],['lots','Cutting Book'],['reports','Reports']] : [['lots','Closed lots']];
   const initials = member.data.display_name.trim().split(/\s+/).slice(0,2).map(word => word[0]).join('').toUpperCase();
   const savedLot = (lot,text) => {
     window.location.hash = `#/lots/${encodeURIComponent(lot)}/record`;
@@ -153,7 +155,10 @@ function Workspace({ session, signOut }) {
   };
   let content;
   if (page === 'dashboard') content = <Dashboard {...{ signal,canWrite,settings }} />;
-  if (page === 'lots' && ['','open','archived'].includes(parameter) && extra !== 'record') content = <Register key={parameter} {...{ signal,canWrite,settings }} isAdmin={role === 'admin'} view={parameter === 'archived' && role !== 'admin' ? '' : parameter} />;
+  if (page === 'lots' && (!parameter || (['open','archived'].includes(parameter) && extra !== 'record'))) {
+    const view = !canWrite ? 'complete' : parameter === 'archived' && role !== 'admin' ? '' : parameter;
+    content = <Register key={view} {...{ signal,canWrite,settings,view }} isAdmin={role === 'admin'} />;
+  }
   else if (page === 'lots' && parameter) content = <LotPage key={parameter} lotNo={parameter} {...{ signal,role,settings }} onSaved={saved} />;
   if (page === 'reports') content = <Reports key={parameter} {...{ signal,settings }} lot={parameter} />;
   if (page === 'settings' && role === 'admin') content = <Settings {...{ signal,settings }} userId={session.user.id} onSaved={saved} />;
@@ -167,7 +172,7 @@ function Workspace({ session, signOut }) {
     <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.querySelector('main').focus(); }}>Skip to content</a>
     <header className="topbar no-print">
       <div className="topbar-inner">
-        <a className="brand" href="#/dashboard" aria-label="Jeans Cutting Book overview">
+        <a className="brand" href={canWrite ? '#/dashboard' : '#/lots'} aria-label="Jeans Cutting Book">
           <svg viewBox="0 0 50 46" width="46" height="43" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
             <path d="M2 2h46l-2 32-21 10L4 34Z"/><path d="M6 6h38l-2 26-17 8-17-8Z" strokeDasharray="2 2" strokeWidth="1"/>
             <path d="M14 17q11 13 22 0" strokeLinecap="round"/>
@@ -182,7 +187,7 @@ function Workspace({ session, signOut }) {
           <div onClick={e => { if (e.target.closest('a,button')) e.currentTarget.parentElement.open = false; }}>
             <strong>{member.data.display_name}</strong><span>{settings.business_name}</span>
             <span className={`connection ${status.toLowerCase()}`} role="status"><span />{status}</span>
-            <a href="#/dashboard">Overview</a>
+            {canWrite && <a href="#/dashboard">Overview</a>}
             {role === 'admin' && <a href="#/settings">Settings</a>}
             {!install.installed && <button type="button" onClick={install.install}>Install</button>}
             <button type="button" onClick={logout}>Sign out</button>
@@ -190,7 +195,7 @@ function Workspace({ session, signOut }) {
         </details>
       </div>
     </header>
-    <main id="main-content" tabIndex="-1">
+    <main key={role} id="main-content" tabIndex="-1">
       {install.showHelp && <p className="notice no-print">On iPhone or iPad, open in Safari and choose Share, then Add to Home Screen. On other devices, look for Install app or Add to Home screen in the browser menu.</p>}
       {status === 'Offline' && <p className="notice error no-print">Reconnect to refresh records or save changes.</p>}
       <ErrorNotice error={signOutError} />

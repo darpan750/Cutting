@@ -7,7 +7,7 @@ import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, sizeTota
 import { DataTable, Empty, ErrorNotice, FabricDifference, Facts, Field, Panel, metres } from './ui.jsx';
 
 const lotHref = lot => `#/lots/${encodeURIComponent(lot)}/record`;
-const statusLabel = lot => lot.archived ? 'Archived' : lot.status === 'complete' ? 'Complete' : 'Open';
+const statusLabel = lot => lot.archived ? 'Archived' : lot.status === 'complete' ? 'Closed' : 'Open';
 
 function LotList({ rows, settings }) {
   if (!rows.length) return <Empty>No lots match this view.</Empty>;
@@ -51,7 +51,7 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
   const load = useCallback(() => rpc('lot_search', { ...filters, start_on:filters.start_on || null, end_on:filters.end_on || null, page_number:page }), [filters,page]);
   const { data, loading, error, refresh } = useResource(load,JSON.stringify([filters,page]),signal);
   return <>
-    <div className="page-heading"><div><p className="eyebrow">CUTTING REGISTER</p><h1>{view === 'archived' ? 'Archived lots' : 'Lots'}</h1></div>
+    <div className="page-heading"><div><p className="eyebrow">CUTTING REGISTER</p><h1>{!canWrite ? 'Closed lots' : view === 'archived' ? 'Archived lots' : 'Lots'}</h1></div>
       <div className="actions">{isAdmin && <a className="button" href={view === 'archived' ? '#/lots' : '#/lots/archived'}>{view === 'archived' ? 'Active lots' : 'Archived'}</a>}
         {canWrite && view !== 'archived' && <><a className="button" href="#/new-lot">Create empty lot</a><a className="button primary" href="#/new">New Cutting</a></>}</div></div>
     <Panel title="Find a lot" className="no-print">
@@ -61,7 +61,8 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
             ['term','Search lot records',{ type:'search', placeholder:'Lot, repeat lot, date or reference' }],
             ['start_on','Lot date from',{ type:'date', max:draft.end_on || undefined }], ['end_on','Lot date to',{ type:'date', min:draft.start_on || undefined }],
             ...(fieldVisible(settings,'lot','style_no') ? [['style',fieldLabel(settings,'lot','style_no','Style')]] : []),
-            ['colour',fieldLabel(settings,'colour','name','Colour')], ['state',fieldLabel(settings,'lot','status','Status'),{ options:[['','All active'],['open','Open'],['complete','Complete'],...(isAdmin ? [['archived','Archived']] : [])] }],
+            ['colour',fieldLabel(settings,'colour','name','Colour')],
+            ...(canWrite ? [['state',fieldLabel(settings,'lot','status','Status'),{ options:[['','All active'],['open','Open'],['complete','Closed'],...(isAdmin ? [['archived','Archived']] : [])] }]] : []),
           ].map(([key,label,props]) => <Field key={key} {...props} label={label} value={draft[key]} change={value => setDraft(current => ({ ...current,[key]:value }))} />)}
         </div>
         <div className="actions"><button className="button primary">Search lots</button><button type="button" className="button" onClick={() => { setDraft(initial); setFilters(initial); setPage(0); }}>Clear filters</button></div>
@@ -303,10 +304,11 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const lot = record?.lot;
   const open = change => setEditor({ change, revision:lot.revision, record });
   const isAdmin = role === 'admin';
-  const canWrite = role !== 'viewer' && !lot?.archived;
+  const closed = lot?.status === 'complete';
+  const canWrite = !!lot && !lot.archived && (isAdmin || (role === 'staff' && !closed));
   const permissions = { canWrite,isAdmin,open };
   useEffect(() => { window.scrollTo(0,0); }, [lotNo]);
-  const activeEditor = editor && <LotEditor editor={editor.change} record={editor.record} currentRevision={lot?.revision ?? -1}
+  const activeEditor = editor && <LotEditor editor={editor.change} record={editor.record} currentRevision={lot?.revision ?? -1} locked={closed && !isAdmin}
     settings={settings} isAdmin={isAdmin} baseRevision={editor.revision} close={() => setEditor(null)} saved={(key,message) => { setEditor(null); onSaved(message); }} />;
   if (!lot) return <><a className="button no-print" href="#/lots">All lots</a><ErrorNotice error={error} retry={refresh} />
     <Empty>{loading ? 'Loading lot…' : error ? 'The lot could not be refreshed.' : 'Lot unavailable.'}</Empty>{activeEditor}</>;
@@ -315,12 +317,15 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <div className="print-only"><strong>{settings.business_name}</strong><p>LOT CUTTING & JOBWORK REGISTER</p></div>
     <div className="page-heading"><div><a className="eyebrow no-print" href="#/lots">LOT REGISTER</a><h1>Lot {lot.lot_no}</h1>
       <p>{dateLabel(lot.cutting_date)}{fieldVisible(settings,'lot','style_no') && lot.style_no && ` · ${fieldLabel(settings,'lot','style_no','Style')} ${lot.style_no}`} <span className={`badge ${statusLabel(lot).toLowerCase()}`}>{statusLabel(lot)}</span></p></div>
-      <div className="actions no-print"><button type="button" className="button" onClick={() => window.print()}>Print lot</button>
+      {role !== 'viewer' && <div className="actions no-print"><button type="button" className="button" onClick={() => window.print()}>Print lot</button>
         <a className="button" href={`#/reports/${encodeURIComponent(lot.lot_no)}`}>Lot report</a>
         {canWrite && <button type="button" className="button primary" onClick={() => open({ entity:'lot',row:lot })}>Edit lot</button>}
+        {isAdmin && !lot.archived && <button type="button" className="button" onClick={() => open({ entity:'lot',row:lot,operation:closed ? 'reopen' : 'close' })}>
+          {closed ? 'Reopen lot' : 'Close lot'}</button>}
         {isAdmin && <button className={`button ${lot.archived ? '' : 'delete'}`} type="button" onClick={() => open({ entity:'lot',row:lot,operation:lot.archived ? 'restore' : 'delete' })}>
-          {lot.archived ? 'Restore lot' : 'Delete lot'}</button>}</div></div>
+          {lot.archived ? 'Restore lot' : 'Delete lot'}</button>}</div>}</div>
     <ErrorNotice error={error} retry={refresh} />
+    {closed && role === 'staff' && <p className="notice no-print" role="status">This lot is closed. Ask an admin to reopen it before making changes.</p>}
     <div className="metrics lot-metrics">{[['Total pieces',number(summary.pieces)],['Fabric inward',`${number(summary.inward)} m`],['Net fabric difference',metres(summary.remaining)],['Cutting entries',number(record.cuts.length)]].map(([label,value],index) =>
       <div key={label} className={`metric ${index === 0 ? 'featured' : ''}`}><span>{label}</span><strong>{value}</strong></div>)}</div>
     <Panel title="Lot details"><Facts rows={[
@@ -337,7 +342,7 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <Jobwork {...{ record,settings,permissions }} />
     {fieldVisible(settings,'lot','remarks') && <Panel title={fieldLabel(settings,'lot','remarks','Accessories & remarks')}><p className="remarks">{lot.remarks || '—'}</p></Panel>}
     <div className="signatures print-only"><span>Cutting master</span><span>Supervisor</span><span>Authorized sign</span></div>
-    <Audit lot={lotNo} signal={signal} />
+    {role !== 'viewer' && <Audit lot={lotNo} signal={signal} />}
     {activeEditor}
   </>;
 }
