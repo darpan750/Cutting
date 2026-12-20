@@ -1,9 +1,60 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blankSheet, includeSizes, lotSizes, measure, newBalance, newRoll, newRow, sheetPayload } from '../src/worksheet.js';
+import { addRoll, blankSheet, includeSizes, lotSizes, measure, newBalance, newRoll, newRow, removeRoll, setParts, sheetPayload } from '../src/worksheet.js';
 
 const sizes = ['24','26','28','30','32','34','36','38','40'];
 const settings = { sizes:sizes.slice(2).map(label => ({ label, active:true })) };
+
+test('rolls start with one part each and changing Parts inserts only rows for that bale', () => {
+  const sheet = blankSheet(settings);
+  const first = sheet.rows[0];
+  assert.equal(sheet.rolls[0].p,'1');
+  assert.equal(first.roll,sheet.rolls[0].id);
+  Object.assign(sheet,addRoll(sheet));
+  const [a,b] = sheet.rolls;
+  const second = sheet.rows[1];
+  assert.equal(b.p,'1');
+  assert.deepEqual(sheet.rows.map(row => row.roll),[a.id,b.id]);
+  Object.assign(sheet,setParts(sheet,a.id,'2'));
+  assert.deepEqual(sheet.rows.map(row => row.roll),[a.id,a.id,b.id]);
+  assert.deepEqual(sheet.rolls.map(r => r.p),['2','1']);
+  assert.equal(sheet.rows[0],first);
+  assert.equal(sheet.rows[2],second);
+  assert.notEqual(sheet.rows[1].id,first.id);
+  sheet.rows[1].counts['28'] = '5';
+  Object.assign(sheet,setParts(sheet,a.id,'2'));
+  assert.equal(sheet.rows.length,3);
+  assert.equal(measure(sheet).pieces,5);
+  Object.assign(sheet,setParts(sheet,a.id,'1'));
+  assert.equal(sheet.rows[0].counts['28'],'5');
+  assert.equal(sheet.rows[1],second);
+  Object.assign(sheet,setParts(sheet,b.id,'3'));
+  Object.assign(sheet,removeRoll(sheet,b.id));
+  assert.deepEqual(sheet.rows.map(row => row.roll),[a.id]);
+  assert.equal(measure(sheet).pieces,5);
+});
+
+test('part edits never discard entered quantities, layers, metres or balance details', () => {
+  const sheet = reference();
+  const [a,b] = sheet.rolls;
+  const before = structuredClone(sheet);
+  for (const invalid of ['','0','-1','1.5','1e8','abc']) assert.throws(() => setParts(sheet,a.id,invalid),/whole/);
+  assert.throws(() => setParts(sheet,a.id,'1'),/2 filled rows/);
+  assert.deepEqual(sheet,before);
+  sheet.rows[1].counts = {};
+  for (const field of ['layers','main']) {
+    sheet.rows[1][field] = '5';
+    assert.throws(() => setParts(sheet,a.id,'1'),/filled/);
+    sheet.rows[1][field] = '';
+  }
+  sheet.rows[0].counts = {};
+  assert.throws(() => removeRoll(sheet,a.id),/balance/);
+  sheet.balances = [newBalance(a.id)];
+  Object.assign(sheet,removeRoll(sheet,a.id));
+  assert.deepEqual(sheet.rows.map(r => r.roll),[b.id]);
+  assert.equal(sheet.balances[0].roll,b.id);
+});
+
 function reference() {
   const sheet = blankSheet(settings);
   const a = { ...newRoll(), bale:'513',metres:'113',p:'2',sample:'2.34' };

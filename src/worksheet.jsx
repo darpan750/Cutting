@@ -3,7 +3,7 @@ import { rpc } from './api.js';
 import { fieldLabel, fieldVisible, number } from './model.js';
 import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
-import { balanceStarted, blankSheet, measure, newBalance, newRoll, newRow, sheetPayload } from './worksheet.js';
+import { addRoll, blankSheet, maxParts, measure, newBalance, newRow, removeRoll, setParts, sheetPayload } from './worksheet.js';
 
 const decimal = { type:'number', inputMode:'decimal', min:0, step:0.001, max:100000000 };
 const integer = { ...decimal, inputMode:'numeric', step:1 };
@@ -12,6 +12,22 @@ const qty = value => number(value) + ' pcs';
 
 function Cell({ label, value, change, ...props }) {
   return <input aria-label={label} value={value ?? ''} onChange={e => change(e.target.value)} {...props}/>;
+}
+
+function PartsCell({ label, value, change, warn }) {
+  // Keep incomplete edits local so typing e.g. 12 over two filled parts is safe.
+  const [pending,setPending] = useState(null);
+  return <Cell label={label} {...integer} min={1} max={maxParts}
+    title="One cutting row per part" value={pending?.text ?? value}
+    onFocus={e => e.target.select()}
+    change={text => {
+      try { change(text); setPending(null); }
+      catch (error) { setPending({ text,error }); }
+    }}
+    onBlur={() => {
+      if (pending?.text) warn(pending.error);
+      setPending(null);
+    }}/>;
 }
 
 function Remove({ label, click, disabled }) {
@@ -158,17 +174,10 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   useEffect(() => { if (error) notice.current?.scrollIntoView({ block:'center' }); },[error]);
 
   function remove(list,id) {
-    const removeItem = name => sheet[name].filter(r => r.id !== id);
     if (list === 'rolls') {
-      if (sheet.rows.some(r => r.roll === id && (Object.values(r.counts).some(Number) || r.layers || r.main)) ||
-          sheet.balances.some(b => b.roll === id && balanceStarted(b))) {
-        setError(new Error('Change the bale on its cutting or balance rows before removing this roll.'));
-        return;
-      }
-      const rolls = removeItem('rolls');
-      const reassign = r => r.roll === id ? { ...r, roll:rolls[0].id } : r;
-      update({ rolls,rows:sheet.rows.map(reassign),balances:sheet.balances.map(reassign) });
-    } else update({ [list]:removeItem(list) });
+      try { update(removeRoll(sheet,id)); }
+      catch (failure) { setError(failure); }
+    } else update({ [list]:sheet[list].filter(r => r.id !== id) });
   }
   function saveDraft() {
     try {
@@ -233,14 +242,16 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
         </div>
         <section className="sheet-card">
           <div className="sheet-line"><h2>Fabric Rolls</h2>
-            <button className="button" type="button" onClick={() => update({ rolls:[...sheet.rolls,newRoll()] })}>＋ Add Roll</button></div>
+            <button className="button" type="button" onClick={() => update(addRoll(sheet))}>＋ Add Roll</button></div>
           <DataTable label="Fabric Rolls" className="roll-grid" headings={['Sr.',label('batch','batch_no','Bale No.'),label('batch','metres','Metres'),'P (Parts)','Sample used (m)','Other (m)','Difference','']}>
             <tbody>{data.rolls.map((r,i) => <tr key={r.id}>
               <td data-label="Roll ">{i+1}</td>
               {[['bale','Bale number',{ required:true,maxLength:120 }],['metres','Metres',{ ...decimal,min:0.001,required:true }],
-                ['p','Parts',integer],['sample','Sample used',decimal],['other','Other',decimal]].map(([key,name,props]) =>
+                ['p','Parts'],['sample','Sample used',decimal],['other','Other',decimal]].map(([key,name,props]) =>
                 <td key={key} data-label={name + (['sample','other'].includes(key) ? ' (m)' : '')}>
-                  <Cell label={name + ' ' + (i+1)} value={r[key]} change={v => change('rolls',r.id,{ [key]:v })} {...props}/></td>)}
+                  {key === 'p'
+                    ? <PartsCell label={'Parts ' + (i+1)} value={r.p} change={v => update(setParts(sheet,r.id,v))} warn={setError}/>
+                    : <Cell label={name + ' ' + (i+1)} value={r[key]} change={v => change('rolls',r.id,{ [key]:v })} {...props}/>}</td>)}
               <td data-label="Difference">{r.metres ? <FabricDifference value={r.remaining}/> : '—'}</td>
               <td><Remove label={'Remove roll ' + (i+1)} click={() => remove('rolls',r.id)} disabled={sheet.rolls.length === 1}/></td>
             </tr>)}</tbody>

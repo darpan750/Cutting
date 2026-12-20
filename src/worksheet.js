@@ -1,6 +1,6 @@
 import { reconcile, roundMetres, today } from './model.js';
 
-export const newRoll = () => ({ id:crypto.randomUUID(), bale:'', metres:'', p:'', sample:'', other:'' });
+export const newRoll = () => ({ id:crypto.randomUUID(), bale:'', metres:'', p:'1', sample:'', other:'' });
 export const newRow = roll => ({ id:crypto.randomUUID(), roll, counts:{}, layers:'', main:'' });
 export const newBalance = roll => ({ id:crypto.randomUUID(), roll, size:'', pieces:'', metres:'', details:'' });
 
@@ -30,6 +30,48 @@ export function includeSizes(selected, input, catalogue, isAdmin) {
 }
 
 export const balanceStarted = item => !!(item.size || item.pieces || item.metres || item.details.trim());
+const rowStarted = row => !!(row.layers || row.main || Object.values(row.counts).some(v => v !== ''));
+export const maxParts = 250;
+
+export function addRoll(sheet) {
+  const roll = newRoll();
+  return { rolls:[...sheet.rolls,roll], rows:[...sheet.rows,newRow(roll.id)] };
+}
+
+// Parts set the number of input rows, never a multiplier for fabric or pieces.
+export function setParts(sheet,id,value) {
+  const target = Number(value);
+  if (!Number.isInteger(target) || target < 1 || target > maxParts)
+    throw new Error('Enter a whole number of parts from 1 to ' + maxParts + '.');
+  const linked = sheet.rows.filter(row => row.roll === id);
+  let rows = sheet.rows;
+  if (target > linked.length) {
+    // Keep later bales in place even when the user changes an earlier roll.
+    const after = linked.length ? rows.indexOf(linked.at(-1)) + 1 : rows.length;
+    const added = Array.from({ length:target - linked.length },() => newRow(id));
+    rows = [...rows.slice(0,after),...added,...rows.slice(after)];
+  } else if (target < linked.length) {
+    const excess = linked.length - target;
+    const empty = linked.filter(row => !rowStarted(row));
+    if (empty.length < excess)
+      throw new Error('This bale has ' + (linked.length - empty.length) + ' filled rows. Clear or move the extra rows before reducing Parts.');
+    const remove = new Set(empty.slice(-excess));
+    rows = rows.filter(row => !remove.has(row));
+  }
+  return { rolls:sheet.rolls.map(r => r.id === id ? { ...r,p:String(target) } : r), rows };
+}
+
+export function removeRoll(sheet,id) {
+  if (sheet.rolls.length === 1) throw new Error('Keep at least one fabric roll.');
+  if (sheet.rows.some(r => r.roll === id && rowStarted(r)) ||
+      sheet.balances.some(b => b.roll === id && balanceStarted(b)))
+    throw new Error('Change the bale on its cutting or balance rows before removing this roll.');
+  const rolls = sheet.rolls.filter(r => r.id !== id);
+  const rows = sheet.rows.filter(r => r.roll !== id);
+  const balances = sheet.balances.map(b => b.roll === id ? { ...b,roll:rolls[0].id } : b);
+  return { rolls, rows:rows.length ? rows : [newRow(rolls[0].id)], balances };
+}
+
 const sum = numbers => numbers.reduce((a,b) => a + Number(b || 0),0);
 const count = (row,label) => Number(Object.hasOwn(row.counts,label) ? row.counts[label] : 0);
 

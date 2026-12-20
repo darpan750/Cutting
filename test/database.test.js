@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { blankSheet, sheetPayload } from '../src/worksheet.js';
+import { addRoll, blankSheet, setParts, sheetPayload } from '../src/worksheet.js';
 import { reconcile } from '../src/model.js';
 
 const admin = '00000000-0000-4000-8000-000000000001';
@@ -26,6 +26,12 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     for (const file of ['202611210001_cutting_book.sql','202611210002_register_queries.sql','202611210003_field_visibility.sql','202612190001_cutting_sheet.sql']) {
       await database.exec(await readFile(new URL(`../supabase/migrations/${file}`,import.meta.url),'utf8'));
     }
+    const defaults = await readFile(new URL('../supabase/migrations/202612190002_default_sizes.sql',import.meta.url),'utf8');
+    const existing = (await database.query("insert into public.sizes(label,position) values ('26',90) returning id")).rows[0];
+    await database.exec(defaults);
+    await database.exec(defaults);
+    assert.deepEqual((await database.query("select id,position from public.sizes where label='26'")).rows,[{ ...existing,position:7 }]);
+    assert.equal((await database.query('select revision from public.book_settings')).rows[0].revision,2);
     await database.query('insert into auth.users values ($1),($2),($3),($4)',[admin,staff,viewer,unassigned]);
     await database.query("insert into public.members(user_id,display_name,role) values ($1,'Admin','admin'),($2,'Staff','staff'),($3,'Viewer','viewer')",[admin,staff,viewer]);
     const login = async user => {
@@ -72,7 +78,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await login(viewer);
     assert.equal((await record('A-100')).lot.revision,4);
     await assert.rejects(change('A-100',4,'lot','update',{ remarks:'edit' }),{ code:'42501' });
-    await assert.rejects(database.query("select public.change_field_layout(1,array['lot.fit'],'{}')"),{ code:'42501' });
+    await assert.rejects(database.query("select public.change_field_layout(2,array['lot.fit'],'{}')"),{ code:'42501' });
     await login(unassigned);
     assert.equal(await record('A-100'),null);
     await login(admin);
@@ -82,9 +88,9 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await login(admin);
     assert.equal(await change('A-100',5,'lot','restore',{}),6);
     assert.equal((await record('A-100')).lot.archived,false);
-    await assert.rejects(database.query("select public.change_field_layout(1,array['lot.lot_no'],'{}')"),{ code:'22023' });
-    assert.equal((await database.query(`select public.change_field_layout(1,array['lot.fit'],'{"lot.order_no":"Work order"}') as revision`)).rows[0].revision,2);
-    await assert.rejects(database.query("select public.change_field_layout(1,array[]::text[],'{}')"),{ code:'40001' });
+    await assert.rejects(database.query("select public.change_field_layout(2,array['lot.lot_no'],'{}')"),{ code:'22023' });
+    assert.equal((await database.query(`select public.change_field_layout(2,array['lot.fit'],'{"lot.order_no":"Work order"}') as revision`)).rows[0].revision,3);
+    await assert.rejects(database.query("select public.change_field_layout(2,array[]::text[],'{}')"),{ code:'40001' });
     const settings = (await database.query('select public.register_settings() as settings')).rows[0].settings;
     assert.deepEqual(settings.hidden_fields,['lot.fit']);
     assert.deepEqual(settings.field_labels,{ 'lot.order_no':'Work order' });
@@ -100,6 +106,21 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await login(viewer);
     await assert.rejects(save(sheet),{ code:'42501' });
     await login(staff);
+    const parts = blankSheet(settings);
+    assert.deepEqual(parts.sizes,['14','16','18','20','22','24','26','28','30','32','34','36','38','40','42']);
+    Object.assign(parts,{ lot_no:'parts-1',colour:'Blue' },addRoll(parts));
+    Object.assign(parts,setParts(parts,parts.rolls[0].id,'2'));
+    parts.rolls.forEach((r,i) => Object.assign(r,{ bale:'B' + i, metres:'100' }));
+    parts.rows.forEach((r,i) => { r.counts = { 14:String(i+1),42:'1' }; });
+    assert.equal(await save(sheetPayload(parts,settings,false)),'PARTS-1');
+    const stored = await record('PARTS-1');
+    assert.equal(stored.lot.sheet_size_ids.length,15);
+    assert.equal(stored.cuts.length,3);
+    for (const batch of stored.batches) {
+      assert.equal(batch.p_count,batch.batch_no === 'B0' ? 2 : 1);
+      assert.equal(stored.cuts.filter(c => c.batch_id === batch.id).length,batch.p_count);
+    }
+    assert.equal(reconcile(stored.batches,stored.cuts).pieces,9);
     await assert.rejects(save(sheet),{ code:'42501' });
     assert.equal(await record('NEW-1'),null);
     await login(admin);

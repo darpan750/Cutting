@@ -1,6 +1,6 @@
 # Jeans Manufacturing Cutting Book
 
-A mobile-first lot register with a React frontend and a Supabase PostgreSQL backend. Each normalized lot number is its database primary key. The register starts empty apart from size definitions 28 through 42. All production records live in the shared Supabase project.
+A mobile-first lot register with a React frontend and a Supabase PostgreSQL backend. Each normalized lot number is its database primary key. The register starts empty apart from even sizes 14 through 42. All production records live in the shared Supabase project.
 
 **[Open and install Cutting Book](https://darpan750.github.io/Cutting/).** Sign in with your Cutting Book account. If your browser does not show an install prompt, use Safari’s Share → Add to Home Screen on iPhone or the Install app command in your browser menu on Android and PC.
 
@@ -22,7 +22,11 @@ A mobile-first lot register with a React frontend and a Supabase PostgreSQL back
 
 ## Using the register
 
-Open **New Cutting** to record one colour and several rolls in one transaction. Cutting No. is the permanent lot number. Enter original roll metres, P (number of parts in the cloth), metres previously used for samples, and any other use. Use **Add Size** to select, sort or remove columns. Admins can type new labels separated by commas. These join the shared catalogue when the cutting is saved. One bale can appear on multiple size rows.
+Open **New Cutting** to record one colour and several rolls in one transaction. Cutting No. is the permanent lot number. Enter original roll metres, P (number of parts in the cloth), metres previously used for samples, and any other use.
+
+Each new fabric roll starts with **P = 1** and one linked row in **Size-wise Cutting**. Set Parts to 2 for two rows on that bale. Two rolls with one part each give two rows. The worksheet accepts 1–250 parts per roll. Reducing Parts removes only empty rows. Clear or move any extra filled rows first. **Add Row** still lets you enter extra cuts manually. Blank cutting rows are skipped when saving.
+
+New sheets use the active size catalogue, initially 14, 16, 18 and so on up to 42. Use **Add Size** to select, sort or remove columns. Admins can type new labels separated by commas. These join the shared catalogue when the cutting is saved. Saved drafts keep their own rows and sizes.
 
 **Fill All Sizes** applies a quantity to one regular row. With equal quantities the sheet uses that quantity as the layer count. Enter layers for uneven sizes or override main metres. Automatic main metres = lay length × layers × the editable multiplier (initially 2). P does not change the multiplier. Use **Balance Pieces** for additional pieces from leftover fabric. Record the bale, size, pieces, total metres used and notes for each line. Roll balance is the remaining fabric in metres. Sample and other usage count once per roll, and balance quantities count once in production.
 
