@@ -4,6 +4,7 @@ import { fieldLabel, fieldVisible, number, quantitiesForSave, roundMetres, today
 import { DataTable, Dialog, ErrorNotice, Field } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
+import { editDraft } from './repeat.js';
 import { designPayload } from './worksheet.js';
 
 export const entityName = { lot: 'Lot', colour: 'Colour', batch: 'Fabric batch', cut: 'Cutting entry', jobwork: 'Jobwork entry' };
@@ -86,7 +87,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
   const total = quantities.reduce((sum,quantity) => sum + quantity.pieces + quantity.balance_pieces,0);
   const balances = quantities.reduce((sum,q) => sum + q.balance_pieces,0);
   const rollExtras = entity === 'batch' && row && 'sample_metres' in row;
-  const setValue = (key, value) => setDraft(current => ({ ...current, [key]:value }));
+  const setValue = (key, value) => setDraft(current => editDraft(current,{ [key]:value }));
   const setQuantity = (id, key, value) => setDraft(current => ({ ...current, quantities: {
     ...current.quantities, [id]:{ ...current.quantities?.[id], [key]:value },
   } }));
@@ -143,8 +144,8 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
         <ErrorNotice error={error} />
         {confirmOnly ? <p>{entity === 'lot' ? operation === 'restore' ? 'Restore this lot to the active register and production reports?' : 'Delete this lot from the active register and reports? An admin can recover it from Lots → Archived.' : 'Delete this entry from the lot? The previous values will remain in the audit history.'}</p> : <fieldset disabled={busy}>
           <div className="form-grid">
-            {entity === 'lot' && <DesignFields {...{ draft,working,setWorking }}
-              update={changes => setDraft(current => ({ ...current,...changes }))}/>}
+            {entity === 'lot' && <DesignFields {...{ draft,settings,working,setWorking }}
+              update={changes => setDraft(current => editDraft(current,changes))}/>}
             {entity === 'batch' && <Field label={labelFor('colour_id','Colour')} required value={draft.colour_id} change={value => setValue('colour_id',value)} options={[
               ['', 'Select colour'], ...record.colours.map(colour => [colour.id,colour.name]),
             ]} />}

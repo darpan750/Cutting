@@ -4,7 +4,8 @@ import { fieldLabel, fieldVisible, number } from './model.js';
 import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
-import { addRoll, blankSheet, maxParts, measure, newBalance, newRow, removeRoll, setParts, sheetPayload } from './worksheet.js';
+import { editDraft } from './repeat.js';
+import { addRoll, balanceSizes, blankSheet, maxParts, measure, newBalance, newRow, removeRoll, setParts, sheetPayload } from './worksheet.js';
 
 const decimal = { type:'number', inputMode:'decimal', min:0, step:0.001, max:100000000 };
 const integer = { ...decimal, inputMode:'numeric', step:1 };
@@ -152,9 +153,11 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   const notice = useRef(null);
   const data = measure(sheet);
   const close = () => setModal('');
-  const update = changes => { setSheet(prev => ({ ...prev, ...changes })); setError(null); setMessage(''); };
+  const update = changes => { setSheet(prev => editDraft(prev,changes)); setError(null); setMessage(''); };
   const change = (list,id,patch) => update({ [list]:sheet[list].map(r => r.id === id ? { ...r,...patch } : r) });
-  const used = size => sheet.rows.some(r => Object.hasOwn(r.counts,size) && Number(r.counts[size])) || sheet.balances.some(b => b.size === size);
+  const balanceOptions = balanceSizes(sheet.sizes,settings.sizes);
+  const used = size => sheet.rows.some(r => Object.hasOwn(r.counts,size) && Number(r.counts[size])) ||
+    (!settings.sizes.some(s => s.active && s.label === size) && sheet.balances.some(b => b.size === size));
   const selectBale = (list,r,i) => <select aria-label={(list === 'rows' ? 'Cutting' : 'Balance') + ' bale ' + (i+1)}
     value={r.roll} onChange={e => change(list,r.id,{ roll:e.target.value })}>
     {sheet.rolls.map((b,index) => <option key={b.id} value={b.id}>{baleLabel(b,index)}</option>)}
@@ -241,7 +244,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
           {field('colour',label('colour','name','Colour'),{ list:'colours',maxLength:100,required:true,placeholder:'Select or type' })}
           {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ list:'fits',maxLength:250,placeholder:'Select or type' })}
           {show('cut','marker_metres') && field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,placeholder:'0.00' })}
-          <DesignFields draft={sheet} {...{ update,working,setWorking }}/>
+          <DesignFields draft={sheet} {...{ settings,update,working,setWorking }}/>
           <datalist id="colours">{['Black','Blue','Dark Blue','Grey','Indigo','Light Blue','White'].map(s => <option key={s}>{s}</option>)}</datalist>
           <datalist id="fits">{['Wide Leg','Straight','Slim','Skinny','Relaxed','Bootcut','Regular'].map(s => <option key={s}>{s}</option>)}</datalist>
         </div>
@@ -294,7 +297,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
             <tbody>{sheet.balances.map((b,i) => <tr key={b.id}>
               <td data-label="Bale No.">{selectBale('balances',b,i)}</td>
               <td data-label="Size"><select aria-label={'Balance size ' + (i+1)} value={b.size} onChange={e => change('balances',b.id,{ size:e.target.value })}>
-                <option value="">Select</option>{sheet.sizes.map(s => <option key={s}>{s}</option>)}</select></td>
+                <option value="">Select</option>{balanceOptions.map(s => <option key={s}>{s}</option>)}</select></td>
               <td data-label="Pieces"><Cell label={'Balance pieces ' + (i+1)} {...integer} value={b.pieces} change={v => change('balances',b.id,{ pieces:v })}/></td>
               <td data-label="Fabric used (m)"><Cell label={'Balance fabric ' + (i+1)} {...decimal} value={b.metres} change={v => change('balances',b.id,{ metres:v })}/></td>
               <td data-label="Details"><Cell label={'Balance details ' + (i+1)} maxLength={4000} placeholder="Bundle, reason or remarks" value={b.details}

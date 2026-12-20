@@ -51,7 +51,7 @@ export function SizePicker({ catalogue, selected, inUse, isAdmin, close, apply, 
             <button type="button" disabled={inUse(size)} title={inUse(size) ? 'Clear the quantities for this size first' : 'Remove column'}
               aria-label={'Remove size ' + size} onClick={() => setSizes(sizes.filter(s => s !== size))}>×</button>
           </div>)}</div>
-          <p className="muted">Move a size left with ‹. Clear its quantities and balance rows before removing it.</p>
+          <p className="muted">Move a size left with ‹. Clear regular quantities before removing a column. Balance pieces can still use any active catalogue size.</p>
           {available.length > 0 && <div className="actions">{available.map(s => <button className="button small" type="button"
             key={s.id} onClick={() => setSizes([...sizes,s.label])}>+ {s.label}</button>)}</div>}
         </>}

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { rpc, useResource } from './api.js';
 import { Dialog, ErrorNotice, Field } from './ui.jsx';
+import { applyRepeat, changeReference, lotKey, repeatDetails } from './repeat.js';
 
 const prefix = 'data:image/jpeg;base64,';
 
@@ -97,12 +98,87 @@ export function SavedPhoto({ lot }) {
   return data ? <Photo photo={data}/> : <span role="status">Loading photo…</span>;
 }
 
-export function DesignFields({ draft, update, working, setWorking }) {
+function useRepeat({ draft, settings, update, working, setWorking }) {
+  const [lookup,setLookup] = useState(null);
+  const ref = lotKey(draft.repeat_lot_no);
+  const self = !!ref && ref === lotKey(draft.lot_no);
+  const active = lookup?.ref === ref ? lookup : null;
+  const loading = !!active?.loading;
+
+  function search(value,retry = false) {
+    const key = lotKey(value);
+    if (!retry && key === ref) { update({ repeat_lot_no:value }); return; }
+    if (!retry) update(changeReference(draft,value));
+    const start = !!key && key !== lotKey(draft.lot_no);
+    setLookup(start ? { ref:key,loading:true } : null);
+    setWorking(start);
+  }
+  function fill(details,replace = false,warning = '') {
+    const { patch,filled,kept } = applyRepeat(draft,details,settings,replace);
+    if (filled.length) update(patch);
+    const message = [
+      filled.length ? 'Copied ' + filled.join(', ') + ' from lot ' + ref + '.' : 'Lot ' + ref + ' found.',
+      kept.length ? 'Kept your ' + kept.join(', ') + '.' : '',
+      ...details.notes,warning,
+    ].filter(Boolean).join(' ');
+    setLookup({ ref,message,details:kept.length ? details : null,retry:!!warning });
+  }
+
+  // Read the latest form when the request finishes, including any manual edits
+  // made while the photo was loading. Cancel obsolete requests on every change.
+  const complete = useEffectEvent((record,photo,warning) => {
+    if (record) fill(repeatDetails(record,photo,settings,!!draft.rows),false,warning);
+    else setLookup({ ref,message:warning,retry:true });
+    setWorking(false);
+  });
+  useEffect(() => {
+    if (!loading) return;
+    if (self) { setWorking(false); setLookup(null); return; }
+    let cancelled = false;
+    const timeout = setTimeout(() => {
+      cancelled = true;
+      complete(null,null,'Lot lookup timed out. Check your connection and try again.');
+    },15000);
+    const timer = setTimeout(async () => {
+      try {
+        const record = await rpc('lot_record',{ lot:ref });
+        if (cancelled) return;
+        if (!record?.lot || record.lot.archived) {
+          complete(null,null,'Lot ' + ref + ' not found in the active register. You can keep it as a manual reference.');
+          return;
+        }
+        const id = record.lot.design_photo_id;
+        let photo;
+        if (id) {
+          try { photo = await rpc('design_photo',{ lot:ref,photo_id:id }); }
+          catch { photo = null; }
+        }
+        if (!cancelled) complete(record,photo,id && !photo ? 'Could not load the photo.' : '');
+      } catch {
+        if (!cancelled) complete(null,null,'Could not look up lot ' + ref + '. Check your connection and try again.');
+      }
+    },350);
+    return () => { cancelled = true; clearTimeout(timer); clearTimeout(timeout); };
+  },[ref,loading,self,setWorking]);
+
+  const message = self ? 'Enter a different repeat lot number.' :
+    loading ? 'Looking up lot ' + ref + '…' : active?.message;
+  return { loading,search,feedback:ref && <div className="repeat-feedback" role="status">
+    <span>{message}</span>
+    {!self && (!active || active.retry) && <button type="button" className="button small" disabled={working}
+      onClick={() => search(ref,true)}>{active ? 'Retry' : 'Load details'}</button>}
+    {!self && active?.details && <button type="button" className="button small" disabled={working}
+      onClick={() => fill(active.details,true)}>Use previous lot details</button>}
+  </div> };
+}
+
+export function DesignFields({ draft, settings, update, working, setWorking }) {
   const gallery = useRef(null);
   const camera = useRef(null);
   const [open,setOpen] = useState(false);
   const [error,setError] = useState(null);
   const existing = draft.design_photo === undefined && draft.design_photo_id;
+  const repeat = useRepeat({ draft,settings,update,working,setWorking });
   function attach(photo) {
     update({ design_photo:photo });
     setError(null);
@@ -124,7 +200,7 @@ export function DesignFields({ draft, update, working, setWorking }) {
   }
   return <div className="design-fields">
     <Field label="Repeat Lot No." placeholder="Previous lot number" maxLength={60} value={draft.repeat_lot_no}
-      change={repeat_lot_no => update({ repeat_lot_no })}/>
+      disabled={working && !repeat.loading} change={value => { setError(null); repeat.search(value); }}/>
     <div className="design-picker" role="group" aria-label="Design photo">
       <strong>Design photo</strong>
       <input hidden ref={camera} type="file" aria-label="Capture design photo" accept="image/*" capture="environment" onChange={selected}/>
@@ -141,9 +217,10 @@ export function DesignFields({ draft, update, working, setWorking }) {
         </button>
         {(existing || draft.design_photo) && <button type="button" className="button delete" disabled={working} onClick={() => attach(null)}>Remove photo</button>}
       </div>
-      {working && <span role="status">Preparing photo…</span>}
+      {working && !repeat.loading && <span role="status">Preparing photo…</span>}
       <ErrorNotice error={error}/>
     </div>
+    {repeat.feedback}
     {open && <Camera attach={attach} close={() => setOpen(false)}/>}
   </div>;
 }

@@ -39,6 +39,11 @@
 .design-fields { grid-column:1/-1; display:grid; grid-template-columns:minmax(155px, 23%) minmax(0,1fr);
   gap:12px 24px; align-items:center; }
 .sheet-fields .design-fields { border-top:1px solid #dbe3eb; padding-top:10px; }
+.repeat-feedback { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center;
+  background:#edf7f6; padding:7px 10px; border-radius:6px; color:#15554e; font-size:.92rem; overflow-wrap:anywhere; }
+.repeat-feedback span { flex:1 1 200px; min-width:0; }
+.repeat-feedback span:empty { display:none; }
+.design-fields .repeat-feedback .button { font-size:.9rem; min-height:32px; }
 .design-picker, .design-buttons { display:flex; flex-wrap:wrap; gap:8px; align-items:center; min-width:0; }
 .design-picker strong { margin-right:6px; }
 .design-picker .notice { flex-basis:100%; white-space:normal; }

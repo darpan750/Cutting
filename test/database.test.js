@@ -108,6 +108,16 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await assert.rejects(save(sheet),{ code:'42501' });
     await login(staff);
     const parts = blankSheet(settings);
+    const extra = blankSheet(settings);
+    Object.assign(extra,{ lot_no:'extra-1',sizes:['28','30'],lay:'3',colour:'Blue' });
+    Object.assign(extra.rolls[0],{ bale:'A',metres:'50' });
+    extra.rows[0].counts = { 28:2,30:2 };
+    Object.assign(extra.balances[0],{ size:'14',pieces:'1',metres:'0.7' });
+    await save(sheetPayload(extra,settings,false));
+    const extraRecord = await record('EXTRA-1');
+    assert.equal(extraRecord.cuts.find(c => c.balance_used > 0).quantities[0].size_id,
+      settings.sizes.find(s => s.label === '14').id);
+    assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).pieces,5);
     assert.deepEqual(parts.sizes,['14','16','18','20','22','24','26','28','30','32','34','36','38','40','42']);
     Object.assign(parts,{ lot_no:'parts-1',colour:'Blue' },addRoll(parts));
     Object.assign(parts,setParts(parts,parts.rolls[0].id,'2'));

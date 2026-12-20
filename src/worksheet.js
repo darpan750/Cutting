@@ -30,6 +30,10 @@ export function includeSizes(selected, input, catalogue, isAdmin) {
 }
 
 export const balanceStarted = item => !!(item.size || item.pieces || item.metres || item.details.trim());
+// Balance pieces can use any active catalogue size, plus new labels on this draft.
+export function balanceSizes(selected,catalogue) {
+  return [...new Set([...catalogue.filter(s => s.active).map(s => s.label),...selected])];
+}
 const rowStarted = row => !!(row.layers || row.main || Object.values(row.counts).some(v => v !== ''));
 export const maxParts = 250;
 
@@ -165,17 +169,23 @@ export function sheetPayload(sheet, settings, isAdmin) {
     cuts.push({ bale:baleFor(row.roll), reference:'Cut ' + (i + 1), layers:row.layers || null,
       marker_metres:sheet.lay === '' ? null : Number(sheet.lay), main_used:row.main, balance_used:0, remarks:'', quantities });
   });
+  const available = new Set(balanceSizes(sizes,settings.sizes));
+  const balanceOnly = new Set();
   data.balances.forEach((item,i) => {
-    if (!sheet.sizes.includes(item.size) || !(Number(item.pieces) > 0))
+    if (!available.has(item.size) || !(Number(item.pieces) > 0))
       throw new Error('Choose a size and enter pieces for each balance row.');
+    if (!sizes.includes(item.size)) balanceOnly.add(item.size);
     check(item.pieces,'balance pieces',100000000,true);
     check(item.metres,'balance metres');
     cuts.push({ bale:baleFor(item.roll), reference:'Balance ' + (i + 1), main_used:0,
       balance_used:Number(item.metres), remarks:item.details.trim(),
       quantities:[{ size:item.size,pieces:0,balance_pieces:Number(item.pieces) }] });
   });
+  // The save function resolves every quantity against its size list. Append
+  // only the extra sizes used, after the regular layer calculations are done.
+  const savedSizes = includeSizes(sizes,[...balanceOnly],settings.sizes,isAdmin);
   return { lot, ...designPayload(sheet,lot), cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
-    fit:sheet.fit.trim(), multiplier:Number(sheet.multiplier), sizes:sheet.sizes, rolls, cuts };
+    fit:sheet.fit.trim(), multiplier:Number(sheet.multiplier), sizes:savedSizes, rolls, cuts };
 }
 
 // Keep the worksheet order and include any further sizes used after creation.

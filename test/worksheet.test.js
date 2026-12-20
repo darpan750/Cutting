@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { applyRepeat, changeReference, editDraft, repeatDetails } from '../src/repeat.js';
+import { balanceSizes } from '../src/worksheet.js';
 import { addRoll, blankSheet, includeSizes, lotSizes, measure, newBalance, newRoll, newRow, removeRoll, setParts, sheetPayload } from '../src/worksheet.js';
 
 const sizes = ['24','26','28','30','32','34','36','38','40'];
@@ -101,6 +103,69 @@ test('repeat references allow older paper lots and preserve an optional design p
   assert.equal(next.lot,'LOT-4640');
   draft.repeat_lot_no = 'lot-4640';
   assert.throws(() => sheetPayload(draft,settings,true),/different repeat/);
+});
+
+test('balance sizes are independent of regular columns and do not affect automatic layers', () => {
+  const labels = Array.from({ length:15 },(_,i) => String(14 + 2*i));
+  const book = { sizes:labels.map(label => ({ label,active:true })) };
+  const sheet = blankSheet(book);
+  Object.assign(sheet,{ lot_no:'B-2',colour:'Blue',sizes:['28','30'],lay:'3' });
+  Object.assign(sheet.rolls[0],{ bale:'B',metres:'40' });
+  sheet.rows[0].counts = { 28:'3',30:'3' };
+  assert.deepEqual(balanceSizes(sheet.sizes,book.sizes),labels);
+  assert.deepEqual(balanceSizes(['XS','28'],book.sizes),[...labels,'XS']);
+  sheet.balances = ['14','42','14'].map(size => ({ ...newBalance(sheet.rolls[0].id),size,pieces:'2',metres:'1' }));
+  const out = sheetPayload(sheet,book,false);
+  assert.deepEqual(sheet.sizes,['28','30']);
+  assert.deepEqual(out.sizes,['28','30','14','42']);
+  assert.equal(out.cuts[0].layers,3);
+  assert.equal(out.cuts[0].main_used,18);
+  assert.equal(measure(sheet).pieces,12);
+  assert.equal(measure(sheet).consumed,21);
+  sheet.balances[0].size = 'Other';
+  assert.throws(() => sheetPayload(sheet,book,true),/Choose a size/);
+});
+
+test('repeat lookup fills design fields and regular sizes, preserves edits and undoes stale values', () => {
+  const book = { sizes:['14','28','30','42'].map((label,id) => ({ id,active:true,label })) };
+  const original = { lot:{ lot_no:'old',sort_no:'23',fit:'Wide Leg',item:'Jeans',style_no:'D-4',
+    sheet_size_ids:[1,2,0],lay_multiplier:1,design_photo_id:'a' },colours:[{ name:'Blue' }],
+    cuts:[{ marker_metres:3.5,quantities:[{size_id:1,pieces:7},{size_id:0,balance_pieces:3}] }] };
+  const details = repeatDetails(original,'photo',book,true);
+  const draft = { ...blankSheet(book),lot_no:'NEW',fit:'Slim',repeat_lot_no:'old' };
+  const result = applyRepeat(draft,details,book);
+  assert.deepEqual(result.kept,['fit']);
+  const filled = editDraft(draft,result.patch);
+  assert.deepEqual(filled.sizes,['28','30']);
+  assert.equal(filled.design_photo,'photo');
+  assert.equal(filled.sort_no,'23');
+  assert.equal(filled.colour,'Blue');
+  assert.equal(filled.fit,'Slim');
+  assert.equal(filled.lay,'3.5');
+  assert.equal(filled.multiplier,'1');
+  assert.equal(filled.lot_no,'NEW');
+  assert.equal(filled.cutting_date,draft.cutting_date);
+  assert.deepEqual(filled.rows,draft.rows);
+  assert.deepEqual(filled.rolls,draft.rolls);
+  assert.deepEqual(filled.balances,draft.balances);
+  const edited = JSON.parse(JSON.stringify(editDraft(filled,{ colour:'Grey',design_photo:'manual' })));
+  const cleared = editDraft(edited,changeReference(edited,''));
+  assert.equal(cleared.colour,'Grey');
+  assert.equal(cleared.design_photo,'manual');
+  assert.equal(cleared.fit,'Slim');
+  assert.equal(cleared.lay,'');
+  assert.deepEqual(cleared.sizes,draft.sizes);
+  const started = editDraft(filled,{ rows:[{ ...draft.rows[0],counts:{ 28:'5' } }] });
+  const switched = editDraft(started,changeReference(started,'B'));
+  assert.deepEqual(switched.sizes,['28','30']);
+  assert.equal(switched.design_photo,undefined);
+  assert.equal(switched.rows[0].counts[28],'5');
+  assert.equal(repeatDetails(original,null,book,false).values.style_no,'D-4');
+  original.colours.push({ name:'Green' });
+  original.cuts.push({ marker_metres:4,quantities:[] });
+  const mixed = repeatDetails(original,null,book,true);
+  assert.equal(mixed.values.lay,undefined);
+  assert.equal(mixed.values.colour,undefined);
 });
 
 test('a positive lot net keeps each individual bale shortage and sample deduction visible', () => {
