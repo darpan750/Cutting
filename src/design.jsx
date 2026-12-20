@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { rpc, useResource } from './api.js';
-import { Dialog, ErrorNotice, Field } from './ui.jsx';
-import { applyRepeat, changeReference, lotKey, repeatDetails } from './repeat.js';
+import { Dialog, ErrorNotice } from './ui.jsx';
+import { applyRepeat, changeReference, lotKey, photoLoader, repeatDetails } from './repeat.js';
+import { RepeatPicker } from './repeat-picker.jsx';
 
 const prefix = 'data:image/jpeg;base64,';
 
@@ -100,17 +101,21 @@ export function SavedPhoto({ lot }) {
 
 function useRepeat({ draft, settings, update, working, setWorking }) {
   const [lookup,setLookup] = useState(null);
+  const [loadPhoto] = useState(() => photoLoader(rpc));
   const ref = lotKey(draft.repeat_lot_no);
   const self = !!ref && ref === lotKey(draft.lot_no);
   const active = lookup?.ref === ref ? lookup : null;
   const loading = !!active?.loading;
 
-  function search(value,retry = false) {
+  const direct = !!active?.direct;
+  function search(value,selected = false) {
     const key = lotKey(value);
-    if (!retry && key === ref) { update({ repeat_lot_no:value }); return; }
-    if (!retry) update(changeReference(draft,value));
+    if (key === ref) {
+      if (value !== draft.repeat_lot_no) update({ repeat_lot_no:value });
+      if (!selected || (active && !active.retry && !loading)) return;
+    } else update(changeReference(draft,value));
     const start = !!key && key !== lotKey(draft.lot_no);
-    setLookup(start ? { ref:key,loading:true } : null);
+    setLookup(start ? { ref:key,loading:true,direct:selected } : null);
     setWorking(start);
   }
   function fill(details,replace = false,warning = '') {
@@ -150,20 +155,20 @@ function useRepeat({ draft, settings, update, working, setWorking }) {
         const id = record.lot.design_photo_id;
         let photo;
         if (id) {
-          try { photo = await rpc('design_photo',{ lot:ref,photo_id:id }); }
+          try { photo = await loadPhoto(ref,id); }
           catch { photo = null; }
         }
         if (!cancelled) complete(record,photo,id && !photo ? 'Could not load the photo.' : '');
       } catch {
         if (!cancelled) complete(null,null,'Could not look up lot ' + ref + '. Check your connection and try again.');
       }
-    },350);
+    },direct ? 0 : 350);
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(timeout); };
-  },[ref,loading,self,setWorking]);
+  },[ref,loading,self,setWorking,direct,loadPhoto]);
 
   const message = self ? 'Enter a different repeat lot number.' :
     loading ? 'Looking up lot ' + ref + '…' : active?.message;
-  return { loading,search,feedback:ref && <div className="repeat-feedback" role="status">
+  return { loading,search,loadPhoto,feedback:ref && <div className="repeat-feedback" role="status">
     <span>{message}</span>
     {!self && (!active || active.retry) && <button type="button" className="button small" disabled={working}
       onClick={() => search(ref,true)}>{active ? 'Retry' : 'Load details'}</button>}
@@ -199,8 +204,8 @@ export function DesignFields({ draft, settings, update, working, setWorking }) {
     else setOpen(true);
   }
   return <div className="design-fields">
-    <Field label="Repeat Lot No." placeholder="Previous lot number" maxLength={60} value={draft.repeat_lot_no}
-      disabled={working && !repeat.loading} change={value => { setError(null); repeat.search(value); }}/>
+    <RepeatPicker value={draft.repeat_lot_no} current={draft.lot_no} settings={settings} loadPhoto={repeat.loadPhoto}
+      disabled={working && !repeat.loading} search={(text,selected) => { setError(null); repeat.search(text,selected); }}/>
     <div className="design-picker" role="group" aria-label="Design photo">
       <strong>Design photo</strong>
       <input hidden ref={camera} type="file" aria-label="Capture design photo" accept="image/*" capture="environment" onChange={selected}/>

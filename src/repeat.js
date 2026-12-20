@@ -2,6 +2,48 @@ import { fieldVisible } from './model.js';
 
 export const lotKey = value => (value || '').trim().toUpperCase();
 
+// Search only lot numbers, independently of the register's date and bale search.
+// Prefix matches come first. A matching shorter number sorts before longer ones.
+export async function findRepeatLots(client,input,current,signal) {
+  const key = lotKey(input);
+  if (!key) return [];
+  const limit = 6;
+  const exclude = lotKey(current);
+  // PostgREST also treats * as a LIKE wildcard. Match that one position and
+  // check the literal text below before offering anything for selection.
+  const literal = key.replace(/[\\%_]/g,'\\$&').replaceAll('*','_');
+  async function matches(prefix) {
+    const query = client.from('lots').select('lot_no,sort_no,fit,cutting_date,design_photo_id')
+      .eq('archived',false);
+    if (exclude) query.neq('lot_no',exclude);
+    const { data,error } = await query.like('lot_no',(prefix ? '' : '%') + literal + '%')
+      .order('lot_no').limit(limit).abortSignal(signal);
+    if (error) throw error;
+    return data.filter(row => row.lot_no !== exclude && row.lot_no.includes(key));
+  }
+  const rows = await matches(true);
+  if (rows.length < limit && !signal.aborted) {
+    const extra = await matches(false);
+    rows.push(...extra.filter(row => !row.lot_no.startsWith(key)));
+  }
+  return rows.slice(0,limit);
+}
+
+// A thumbnail and a selected design share the same protected, versioned image.
+// Keep a bounded cache for the lifetime of this form only.
+export function photoLoader(rpc) {
+  const cache = new Map();
+  return (lot,id) => {
+    if (cache.has(id)) return cache.get(id);
+    const request = rpc('design_photo',{ lot,photo_id:id });
+    cache.set(id,request);
+    if (cache.size > 12) cache.delete(cache.keys().next().value);
+    const discard = () => { if (cache.get(id) === request) cache.delete(id); };
+    request.then(photo => { if (!photo) discard(); },discard);
+    return request;
+  };
+}
+
 const fields = {
   sort_no:'sort number', fit:'fit', style_no:'style', item:'item', colour:'colour',
   lay:'lay length', multiplier:'lay multiplier', sizes:'sizes', design_photo:'photo',

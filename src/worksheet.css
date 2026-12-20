@@ -39,6 +39,23 @@
 .design-fields { grid-column:1/-1; display:grid; grid-template-columns:minmax(155px, 23%) minmax(0,1fr);
   gap:12px 24px; align-items:center; }
 .sheet-fields .design-fields { border-top:1px solid #dbe3eb; padding-top:10px; }
+.repeat-picker { position:relative; min-width:0; }
+.repeat-menu { position:absolute; inset:calc(100% + 5px) auto auto 0; z-index:5; width:max(100%,21rem);
+  max-width:calc(100vw - 4rem); background:#fff; color:#142c45; border:1px solid #aec3cf;
+  box-shadow:0 8px 22px #0b274228; border-radius:9px; overflow:hidden; }
+.repeat-picker.open-up .repeat-menu { top:auto; bottom:calc(100% + 5px); }
+.design-fields:has(.repeat-menu[data-partial=true]) .repeat-feedback { display:none; }
+.repeat-menu [role=listbox] { max-height:min(322px,var(--menu-room,45dvh)); overflow:auto; overscroll-behavior:contain; }
+.match-status { padding:12px; font-size:.92rem; color:#476074; }
+.lot-match { cursor:pointer; display:grid; grid-template-columns:58px minmax(0,1fr) 18px;
+  gap:11px; align-items:center; padding:8px 12px; overflow-wrap:anywhere; }
+.lot-match + .lot-match { border-top:1px solid #e2e9f0; }
+.lot-match:hover, .lot-match[aria-selected=true] { background:#e2f6f2; box-shadow:inset 4px 0 #008779; }
+.match-photo { width:58px; height:58px; object-fit:contain; border:1px solid #d6e2e7; border-radius:6px;
+  display:grid; place-items:center; color:#546779; background:#f3f6f9; text-align:center; font-size:.72rem; }
+.lot-match strong { font-size:1.02rem; }
+.lot-match div span { display:block; color:#496177; margin-top:3px; line-height:1.35; font-size:.82rem; }
+.lot-match svg { stroke:#08736b; fill:none; stroke-width:1.8; }
 .repeat-feedback { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center;
   background:#edf7f6; padding:7px 10px; border-radius:6px; color:#15554e; font-size:.92rem; overflow-wrap:anywhere; }
 .repeat-feedback span { flex:1 1 200px; min-width:0; }
@@ -58,6 +75,7 @@
 .sheet-fields:has(.design-fields) { row-gap:12px; }
 @media screen and (max-width:740px) {
   .design-fields { grid-template-columns:minmax(0,1fr); }
+  .repeat-menu { width:100%; max-width:none; }
   .design-picker strong { flex:1 1 50%; }
   .design-buttons { flex-basis:100%; }
   .design-buttons .button { flex:1; min-height:42px; white-space:nowrap; }
