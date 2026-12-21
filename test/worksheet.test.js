@@ -94,10 +94,41 @@ test('empty balance columns, legacy draft conversion, custom balance columns and
 test('layer measurements validate precision, ranges, explicit zero and blank values',()=>{
   const sheet=reference();
   assert.equal(sheetPayload(sheet,settings,true).width_inches,undefined);
-  Object.assign(sheet,{width_inches:'60.5',shrink_width:'0',shrink_length:'5.25'});
+  Object.assign(sheet,{shrink_width:'0',shrink_length:'5.25'});
+  sheet.rolls[0].width_inches='60.5';
+  assert.deepEqual(sheetPayload(sheet,settings,true).rolls.map(r=>r.width_inches),[60.5,undefined]);
   assert.equal(sheetPayload(sheet,settings,true).shrink_width,0);
-  for (const patch of [{width_inches:'0'},{shrink_width:'100.1'},{shrink_length:'3.555'},{shrink_length:'-2'}])
+  for (const patch of [{shrink_width:'100.1'},{shrink_length:'3.555'},{shrink_length:'-2'}])
     assert.throws(()=>sheetPayload({...sheet,...patch},settings,true),/must be between/);
+  for (const width of ['0','-1','60.125','10000','invalid']) {
+    sheet.rolls[1].width_inches=width;
+    assert.throws(()=>sheetPayload(sheet,settings,true),/width for bale 486/);
+  }
+});
+
+test('old drafts retain the shared width until each bale is edited independently',()=>{
+  const old=reference();
+  old.width_inches='62';
+  for (const roll of old.rolls) delete roll.width_inches;
+  const draft=upgradeDraft(old);
+  assert.deepEqual(draft.rolls.map(r=>r.width_inches),['62','62']);
+  assert.ok(!Object.hasOwn(draft,'width_inches'));
+  draft.rolls[1].width_inches='';
+  Object.assign(draft,addRoll(draft));
+  assert.deepEqual(upgradeDraft(draft).rolls.map(r=>r.width_inches),['62','','']);
+});
+
+test('average uses all inward metres and all cut pieces even for balance-only lots',()=>{
+  const sheet=blankSheet(settings);
+  Object.assign(sheet,addRoll(sheet));
+  sheet.rolls[0].metres='80.75';
+  sheet.rolls[1].metres='19.25';
+  assert.equal(measure(sheet).average,null);
+  sheet.balances[0].counts={28:'4',30:'6'};
+  assert.equal(measure(sheet).average,10);
+  sheet.rows[1].counts={28:'30'};
+  sheet.rolls[1].sample='4';
+  assert.equal(measure(sheet).average,2.5);
 });
 
 test('reference sheet reconciles samples, regular and balance pieces once, across repeated bales', () => {
@@ -112,7 +143,8 @@ test('reference sheet reconciles samples, regular and balance pieces once, acros
   assert.equal(data.balancePieces,10);
   assert.equal(data.pieces,289);
   assert.equal(data.consumed,237.64);
-  assert.equal(data.average.toFixed(3),'0.822');
+  assert.equal(data.average,238/289);
+  assert.equal(data.average.toFixed(3),'0.824');
   assert.equal(data.remaining,0.36);
   assert.deepEqual(data.rolls.map(r => [r.used,r.remaining]),[[111.54,1.46],[126.1,-1.1]]);
   assert.deepEqual(data.bySize,Array(9).fill(31));
@@ -164,7 +196,10 @@ test('repeat lookup fills design fields and regular sizes, preserves edits and u
   const original = { lot:{ lot_no:'old',sort_no:'23',fit:'Wide Leg',item:'Jeans',style_no:'D-4',
     sheet_size_ids:[1,2,0],lay_multiplier:1,design_photo_id:'a' },colours:[{ name:'Blue' }],
     cuts:[{ marker_metres:3.5,quantities:[{size_id:1,pieces:7},{size_id:0,balance_pieces:3}] }] };
+  original.batches=[{width_inches:59,shrink_width:1}];
   const details = repeatDetails(original,'photo',book,true);
+  assert.equal(details.values.width_inches,undefined);
+  assert.equal(details.values.shrink_width,'1');
   const draft = { ...blankSheet(book),lot_no:'NEW',fit:'Slim',repeat_lot_no:'old' };
   const result = applyRepeat(draft,details,book);
   assert.deepEqual(result.kept,['fit']);

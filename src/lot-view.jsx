@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SavedPhoto } from './design.jsx';
-import { lotSizes, measurements } from './worksheet.js';
+import { lotSizes, shrinkages } from './worksheet.js';
 import { dateLabel, fieldLabel, fieldVisible, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
 import { DataTable, Dialog, Empty, FabricDifference, Facts, Panel, metres } from './ui.jsx';
 
@@ -36,9 +36,9 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
   const { canWrite,isAdmin,open } = permissions;
   const closed = lot.status === 'complete';
   const markers = [...new Set(cuts.map(c => c.marker_metres).filter(Boolean))];
-  const dimensions = measurements.filter(([key])=>fieldVisible(settings,'batch',key)).map(([key,label,unit])=>{
+  const dimensions = shrinkages.filter(([key])=>fieldVisible(settings,'batch',key)).map(([key,label,unit])=>{
     const rows = record.batches.filter(b=>b[key]!=null);
-    const format = value => number(value)+(unit==='%'?'%':' in');
+    const format = value => number(value)+unit;
     const common = rows.length===record.batches.length && new Set(rows.map(b=>b[key])).size===1;
     return [fieldLabel(settings,'batch',key,label),common ? format(rows[0][key]) :
       rows.map(b=>b.batch_no+' · '+format(b[key])).join('\n')];
@@ -50,6 +50,7 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
     ['Repeat lot',lot.repeat_lot_no],
     ...(fieldVisible(settings,'cut','marker_metres') && markers.length ? [[fieldLabel(settings,'cut','marker_metres','Lay length'),markers.map(number).join(' / ')+' m']] : []),
     ...dimensions,['Lay multiplier','× '+lot.lay_multiplier],
+    ['Average',summary.average==null?'—':summary.average.toFixed(3)+' m/pc'],
     ...visibleFacts(settings,'lot',[['register_no','Register no.',lot.register_no],['order_no','Order / soft no.',lot.order_no],
       ['item','Item',lot.item],['party','Party',lot.party],['cutting_master','Cutting master',lot.cutting_master]]),
     ...customFacts(settings,'lot',lot)
@@ -107,11 +108,11 @@ export function Fabric({ record, settings, permissions, summary }) {
   const { canWrite,open } = permissions;
   const [managing,setManaging] = useState(false);
   const column = (key,label) => fieldLabel(settings,'batch',key,label);
+  const showWidth = fieldVisible(settings,'batch','width_inches');
   const details = batch => [
     ...visibleFacts(settings,'batch',[
       ['barcode','Barcode',batch.barcode],['roll_count','Rolls',batch.roll_count],['supplier','Mill / supplier',batch.supplier],
       ['bill_no','Challan / bill',batch.bill_no],['received_on','Inward date',batch.received_on && dateLabel(batch.received_on)],['fabric','Fabric quality',batch.fabric],
-      ['width_inches','Layer width',batch.width_inches != null ? number(batch.width_inches)+' in' : null],
       ['shrink_length','Length shrinkage',batch.shrink_length != null ? number(batch.shrink_length)+'%' : null],
       ['shrink_width','Width shrinkage',batch.shrink_width != null ? number(batch.shrink_width)+'%' : null],
       ['remarks','Remarks',batch.remarks],
@@ -121,7 +122,7 @@ export function Fabric({ record, settings, permissions, summary }) {
   const usage = (stats,net=false) => <>
     <td>{number(stats.main)}</td><td>{number(stats.balance)}</td><td>{number(stats.waste)}</td>
     <td>{number(stats.used)}</td><td>{net ? metres(stats.remaining) : <FabricDifference value={stats.remaining}/>}</td>
-    <td>{stats.average==null?'—':number(stats.average)}</td>
+    <td>{stats.average?.toFixed(3) ?? '—'}</td>
   </>;
   return <Panel title="Fabric rolls" actions={canWrite && <>
     {colours.length ? <button type="button" className="button small" onClick={()=>setManaging(true)}>Colours</button> :
@@ -135,15 +136,17 @@ export function Fabric({ record, settings, permissions, summary }) {
     </Dialog>}
     {!batches.length ? <Empty>No fabric rolls recorded.</Empty> :
       <DataTable label="Fabric difference by bale" className="numeric bale-table" headings={[column('batch_no','Bale no.'),fieldLabel(settings,'colour','name','Colour'),'Parts',
-        column('metres','Inward m'),'Sample m','Other m','Main m','Balance m','Waste m','Used m','Difference','m / pc',...(canWrite?['Actions']:[])]}>
+        ...(showWidth?[column('width_inches','Layer width (in)')]:[]),
+        column('metres','Inward m'),'Sample m','Other m','Main m','Balance m','Waste m','Used m','Difference','Avg m/pc',...(canWrite?['Actions']:[])]}>
         <tbody>{batches.map(batch=><tr key={batch.id}>
           <th scope="row">{batch.batch_no}<ExtraInfo title={'Bale '+batch.batch_no} rows={details(batch)}/></th>
           <td>{colours.find(c=>c.id===batch.colour_id)?.name}</td><td>{batch.p_count??'—'}</td>
+          {showWidth && <td>{batch.width_inches==null?'—':number(batch.width_inches)}</td>}
           <td>{number(batch.metres)}</td><td>{number(batch.sample_metres)}</td><td>{number(batch.other_metres)}</td>
           {usage(reconcile([batch],cuts.filter(c=>c.batch_id===batch.id)))}
           {canWrite && <td><Controls entity="batch" row={batch} {...permissions}/></td>}
         </tr>)}</tbody>
-        <tfoot><tr><th colSpan={2}>Lot total</th><td>{total('p_count')||'—'}</td><td>{number(summary.inward)}</td>
+        <tfoot><tr><th colSpan={2}>Lot total</th><td>{total('p_count')||'—'}</td>{showWidth && <td/>}<td>{number(summary.inward)}</td>
           <td>{number(total('sample_metres'))}</td><td>{number(total('other_metres'))}</td>{usage(summary,true)}{canWrite && <td/>}</tr></tfoot>
       </DataTable>}
     {batches.map(batch=>{

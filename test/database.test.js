@@ -35,6 +35,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612200002_lot_roles.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612200003_member_logins.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612210001_lay_measurements.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612210002_bale_width.sql',import.meta.url),'utf8'));
     assert.equal((await database.query('select revision from public.book_settings')).rows[0].revision,2);
     await database.query('insert into auth.users values ($1),($2),($3),($4)',[admin,staff,viewer,unassigned]);
     await database.query("insert into public.members(user_id,display_name,role) values ($1,'Admin','admin'),($2,'Staff','staff'),($3,'Viewer','viewer')",[admin,staff,viewer]);
@@ -120,8 +121,10 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     extra.rows[0].counts = { 28:2,30:2 };
     extra.balance_sizes=['14','42'];
     Object.assign(extra.balances[0],{ counts:{14:'1',42:'3'},metres:'0.7',details:'One bundle' });
-    await save(sheetPayload(extra,settings,false));
+    await save({...sheetPayload(extra,settings,false),width_inches:57.5}); // earlier client
     const extraRecord = await record('EXTRA-1');
+    assert.equal(extraRecord.batches[0].width_inches,57.5);
+    assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).average,50/8);
     const bundle = extraRecord.cuts.find(c => c.balance_used > 0);
     assert.equal(bundle.remarks,'One bundle');
     assert.equal(bundle.quantities.length,2);
@@ -129,17 +132,21 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).pieces,8);
     assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).balance,0.7);
     assert.deepEqual(parts.sizes,['14','16','18','20','22','24','26','28','30','32','34','36','38','40','42']);
-    Object.assign(parts,{ lot_no:'parts-1',colour:'Blue',width_inches:'59.25',shrink_length:'3.5',shrink_width:'0' },addRoll(parts));
+    Object.assign(parts,{ lot_no:'parts-1',colour:'Blue',shrink_length:'3.5',shrink_width:'0' },addRoll(parts));
     Object.assign(parts,setParts(parts,parts.rolls[0].id,'2'));
-    parts.rolls.forEach((r,i) => Object.assign(r,{ bale:'B' + i, metres:'100' }));
+    parts.rolls.forEach((r,i) => Object.assign(r,{ bale:'B' + i, metres:'100',width_inches:i?'61.75':'59.25' }));
     parts.rows.forEach((r,i) => { r.counts = { 14:String(i+1),42:'1' }; });
     await assert.rejects(save({...sheetPayload(parts,settings,false),shrink_length:101}),/shrinkage/);
+    const badWidth = sheetPayload(parts,settings,false);
+    badWidth.rolls[1].width_inches = 55.555;
+    await assert.rejects(save(badWidth),/width for bale B1/);
+    assert.equal(await record('PARTS-1'),null);
     assert.equal(await save(sheetPayload(parts,settings,false)),'PARTS-1');
     const stored = await record('PARTS-1');
     assert.equal(stored.lot.sheet_size_ids.length,15);
     assert.equal(stored.cuts.length,3);
     for (const batch of stored.batches) {
-      assert.deepEqual([batch.width_inches,batch.shrink_length,batch.shrink_width],[59.25,3.5,0]);
+      assert.deepEqual([batch.width_inches,batch.shrink_length,batch.shrink_width],[batch.batch_no==='B0'?59.25:61.75,3.5,0]);
       assert.equal(batch.p_count,batch.batch_no === 'B0' ? 2 : 1);
       assert.equal(stored.cuts.filter(c => c.batch_id === batch.id).length,batch.p_count);
     }

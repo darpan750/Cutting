@@ -24,6 +24,8 @@ export function visibleFacts(settings, entity, rows) {
     .map(([key,label,value]) => [fieldLabel(settings,entity,key,label),value]);
 }
 
+export const averageMetres = (inward, pieces) => pieces > 0 ? inward / pieces : null;
+
 export function reconcile(batches, cuts) {
   const result = { inward: 0, main: 0, balance: 0, used: 0, waste: 0, remaining: 0, mainPieces: 0, balancePieces: 0, pieces: 0, average: null };
   let extras = 0;
@@ -45,7 +47,7 @@ export function reconcile(batches, cuts) {
   result.remaining = result.inward - result.used - result.waste;
   for (const key of ['inward', 'main', 'balance', 'used', 'waste', 'remaining']) result[key] /= 1000;
   result.pieces = result.mainPieces + result.balancePieces;
-  if (result.pieces) result.average = result.used / result.pieces;
+  result.average = averageMetres(result.inward,result.pieces);
   return result;
 }
 

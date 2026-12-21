@@ -21,7 +21,7 @@ const percent = { ...decimal, step:'0.01', max:100 };
 const batchFields = [
   ['batch_no','Fabric batch number',{ required:true, maxLength:120 }], ['barcode','Barcode'], ['supplier','Mill / fabric supplier'],
   ['bill_no','Challan / bill number'], ['fabric','Fabric quality / details'], ['received_on','Inward date',{ type:'date' }],
-  ['width_inches','Layer width (in)',{ ...decimal, step:'0.01', max:9999 }], ['roll_count','Roll count',{ ...integer, max:1000000 }],
+  ['width_inches','Layer width (in)',{ ...decimal, step:'0.01', min:0.01, max:9999 }], ['roll_count','Roll count',{ ...integer, max:1000000 }],
   ['shrink_length','Length shrinkage (%)',percent], ['shrink_width','Width shrinkage (%)',percent],
   ['metres','Inward metres',{ ...decimal, required:true }], ['remarks','Batch remarks',{ type:'textarea' }],
 ];

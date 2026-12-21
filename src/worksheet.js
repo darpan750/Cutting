@@ -1,19 +1,20 @@
-import { reconcile, roundMetres, today } from './model.js';
+import { averageMetres, reconcile, roundMetres, today } from './model.js';
 
-export const newRoll = () => ({ id:crypto.randomUUID(), bale:'', metres:'', p:'1', sample:'', other:'' });
+export const newRoll = () => ({ id:crypto.randomUUID(), bale:'', metres:'', width_inches:'', p:'1', sample:'', other:'' });
 export const newRow = roll => ({ id:crypto.randomUUID(), roll, counts:{}, layers:'', main:'' });
 export const newBalance = roll => ({ id:crypto.randomUUID(), roll, counts:{}, metres:'', details:'' });
-export const measurements = [
-  ['width_inches','Layer width','in',0.01,9999],
+export const layerWidth = ['width_inches','Layer width','in',0.01,9999];
+export const shrinkages = [
   ['shrink_length','Length shrinkage','%',0,100],
   ['shrink_width','Width shrinkage','%',0,100],
 ];
+export const measurements = [layerWidth,...shrinkages];
 
 export function blankSheet(settings) {
   const roll = newRoll();
   return {
     lot_no:'', repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', lay:'', multiplier:'2',
-    width_inches:'', shrink_length:'', shrink_width:'', balance_sizes:[],
+    shrink_length:'', shrink_width:'', balance_sizes:[],
     sizes:settings.sizes.filter(s => s.active).map(s => s.label),
     rolls:[roll], rows:[newRow(roll.id)], balances:[newBalance(roll.id)],
   };
@@ -43,7 +44,10 @@ export function upgradeDraft(sheet) {
     return { ...row,counts:counts ?? (size ? { [size]:pieces } : {}),
       ...(!size && pieces ? { unassigned:pieces } : {}) };
   });
-  return { ...sheet,balances,balance_sizes:[...columns] };
+  // Preserve the shared width from older drafts on their original rolls only.
+  const { width_inches = '', ...draft } = sheet;
+  const rolls = draft.rolls.map(roll => ({ width_inches,...roll }));
+  return { ...draft,rolls,balances,balance_sizes:[...columns] };
 }
 
 export const balanceStarted = item => !!(item.size || item.pieces || item.unassigned || item.metres ||
@@ -123,13 +127,13 @@ export function measure(sheet) {
   });
   const metres = key => roundMetres(sum(rolls.map(r => r[key])));
   const pieces = mainPieces + balancePieces;
-  const consumed = metres('used');
-  return { regular, rolls, balances, balanceRows, mainPieces, balancePieces, pieces, consumed,
+  const inward = metres('metres');
+  return { regular, rolls, balances, balanceRows, mainPieces, balancePieces, pieces, inward, consumed:metres('used'),
     balanceBySize:(sheet.balance_sizes || []).map(label => sum(balances.map(r => count(r,label)))),
     bySize:sheet.sizes.map(label => sum(regular.map(r => count(r,label)))),
-    layers:sum(regular.map(r => r.layers)), average:pieces ? consumed / pieces : null,
+    layers:sum(regular.map(r => r.layers)), average:averageMetres(inward,pieces),
     main:metres('main'), balance:metres('balance'), sample:metres('sample'), other:metres('other'),
-    remaining:metres('remaining'), inward:metres('metres') };
+    remaining:metres('remaining') };
 }
 
 function check(value, label, max = 100000000, whole = false) {
@@ -147,21 +151,26 @@ export function designPayload(draft,lot) {
   return result;
 }
 
+function measurementValues(source,fields,context = '') {
+  const dimensions = {};
+  for (const [key,label,unit,min,max] of fields) {
+    const value = source[key];
+    if (value == null || value === '') continue;
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < min || n > max || Number(n.toFixed(2)) !== n)
+      throw new Error(label + context + ' must be between ' + min + ' and ' + max + ' ' + unit + ' with up to two decimal places.');
+    dimensions[key] = n;
+  }
+  return dimensions;
+}
+
 export function sheetPayload(sheet, settings, isAdmin) {
   const lot = sheet.lot_no.trim().toUpperCase();
   if (!lot || !sheet.cutting_date || !sheet.colour.trim()) throw new Error('Enter the cutting number, date and colour.');
   const sizes = includeSizes([],sheet.sizes,settings.sizes,isAdmin);
   if (!sheet.sizes.length || sizes.length !== sheet.sizes.length) throw new Error('Choose your sizes first.');
   check(sheet.lay,'lay length');
-  const dimensions = {};
-  for (const [key,label,unit,min,max] of measurements) {
-    const value = sheet[key];
-    if (value == null || value === '') continue;
-    const n = Number(value);
-    if (!Number.isFinite(n) || n < min || n > max || Number(n.toFixed(2)) !== n)
-      throw new Error(label + ' must be between ' + min + ' and ' + max + ' ' + unit + ' with up to two decimal places.');
-    dimensions[key] = n;
-  }
+  const dimensions = measurementValues(sheet,shrinkages);
   check(sheet.multiplier,'lay multiplier',100,true);
   if (!Number(sheet.multiplier)) throw new Error('The lay multiplier must be at least one.');
   const data = measure(sheet);
@@ -176,7 +185,8 @@ export function sheetPayload(sheet, settings, isAdmin) {
     check(roll.p,'P',100000000,true);
     check(roll.sample,'sample metres');
     check(roll.other,'other metres');
-    return { bale, metres:Number(roll.metres), p:roll.p === '' ? null : Number(roll.p),
+    return { bale, ...measurementValues(roll,[layerWidth],' for bale ' + bale),
+      metres:Number(roll.metres), p:roll.p === '' ? null : Number(roll.p),
       sample:Number(roll.sample), other:Number(roll.other) };
   });
   const baleFor = id => {

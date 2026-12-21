@@ -34,7 +34,7 @@ Each new fabric roll starts with **P = 1** and one linked row in **Size-wise Cut
 
 New sheets use the active size catalogue for regular pieces, initially 14, 16, 18 and so on up to 42. **Balance Pieces** starts with no size columns. Use its own **Add Size** to choose, sort or remove sizes independently. Admins can type new labels separated by commas. They join the shared catalogue when the cutting is saved. Saved drafts keep their own rows and sizes.
 
-Enter **Layer width** in inches, **Length shrinkage** and **Width shrinkage** in percent. These optional values are recorded on each roll. They appear at the top of the saved lot. Use the pencil on a roll to change its measurements. Repeating a lot copies common measurements when all its rolls agree. These fields do not alter fabric consumption.
+Enter **Layer width** in inches separately for each bale under **Fabric Rolls**. Enter **Length shrinkage** and **Width shrinkage** in percent for the sheet. The saved lot shows widths beside each bale. Use the pencil on a roll to change its measurements. Repeat lots copy common shrinkage values and leave the new rolls' widths for you to enter. Older drafts retain their shared width on the original rolls. These optional measurements do not alter fabric consumption.
 
 **Fill All Sizes** applies a quantity to one row in the selected grid. With equal quantities the sheet uses that quantity as the layer count. Enter layers for uneven sizes or override main metres. Automatic main metres = lay length × layers × the editable multiplier (initially 2). P does not change the multiplier. Use **Balance Pieces** for additional pieces from leftover fabric. Choose the bale, enter a piece count for each selected size, and record the total fabric used and notes once per row. Roll balance is the remaining fabric in metres. Sample and other usage count once per roll, and balance quantities count once in production.
 
@@ -52,7 +52,7 @@ To start a lot without cutting quantities, use **Cutting Book → Create empty l
 
 ### Register conventions
 
-- Total pieces = main pieces + balance pieces. Remaining fabric = inward metres − main metres used − balance metres used − sample − other − wastage. A negative remaining value highlights a batch to review. Average = used metres (including sample and other, excluding wastage) ÷ total pieces.
+- Total pieces = main pieces + balance pieces. Remaining fabric = inward metres − main metres used − balance metres used − sample − other − wastage. A negative remaining value highlights a batch to review. Average = total inward metres ÷ total pieces, calculated separately for each bale and for the whole lot. With no pieces, the average is shown as a dash.
 - Jobwork amount = issued pieces × rate, following the reference sheet. Pending pieces = issued − good received − damaged. Jobwork quantities are tracked separately from cutting production.
 - The default timezone for today's dashboard and history display is Asia/Kolkata. Custom fields can be added for lot, batch, cutting, and jobwork. Confirm the plant’s terms and units before defining an unclear field. Ambiguous reference abbreviations and automatic balance allocation have no predefined rule. The reference values appear in calculation tests only.
 - Reports use active lots and count each productive cutting entry once in the grand total. An entry cutting several sizes can appear in several size rows. Per-group entry counts therefore need not add up to the grand total.

@@ -1,5 +1,5 @@
 import { fieldVisible } from './model.js';
-import { measurements } from './worksheet.js';
+import { shrinkages } from './worksheet.js';
 
 export const lotKey = value => (value || '').trim().toUpperCase();
 
@@ -46,7 +46,7 @@ export function photoLoader(rpc) {
 }
 
 const fields = {
-  ...Object.fromEntries(measurements.map(([key,label])=>[key,label.toLowerCase()])),
+  ...Object.fromEntries(shrinkages.map(([key,label])=>[key,label.toLowerCase()])),
   sort_no:'sort number', fit:'fit', style_no:'style', item:'item', colour:'colour',
   lay:'lay length', multiplier:'lay multiplier', sizes:'sizes', design_photo:'photo',
 };
@@ -95,7 +95,7 @@ export function repeatDetails(record,photo,settings,worksheet) {
       else if (lengths.length > 1) notes.push('Multiple lay lengths. Enter the length for this cutting.');
     }
     add('multiplier',lot.lay_multiplier);
-    for (const [key] of measurements) {
+    for (const [key] of shrinkages) {
       const values = new Set(record.batches?.map(b=>b[key]));
       if (fieldVisible(settings,'batch',key) && values.size===1) add(key,record.batches[0][key]);
     }

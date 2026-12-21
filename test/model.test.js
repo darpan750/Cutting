@@ -10,7 +10,8 @@ test('reference register reconciliation keeps main and balance metres and pieces
   assert.equal(result.pieces,586);
   assert.equal(result.used,510.96);
   assert.equal(result.remaining,2.79);
-  assert.equal(result.average.toFixed(3),'0.872');
+  assert.equal(result.average,513.75/586);
+  assert.equal(reconcile([{metres:20}],[]).average,null);
   assert.equal(reconcile([{ metres:0.3 }],[{ main_used:0.1,balance_used:0.2,waste_metres:0,quantities:[] }]).remaining,0);
 });
 

@@ -20,7 +20,9 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 8. [`supabase/migrations/202612200003_member_logins.sql`](supabase/migrations/202612200003_member_logins.sql)
 9. [`supabase/migrations/202612210001_lay_measurements.sql`](supabase/migrations/202612210001_lay_measurements.sql)
 
-Apply only migrations that have not yet run. A register with employee logins needs only file 9. Run it before publishing the frontend so new cuttings store layer width and shrinkage on each bale. No existing records are rewritten.
+10. [`supabase/migrations/202612210002_bale_width.sql`](supabase/migrations/202612210002_bale_width.sql)
+
+Apply only migrations that have not yet run. Run file 10 before publishing the frontend to save each bale's individual width. Clients using file 9's single sheet width continue to work. No existing records are rewritten.
 
 File 8 attaches staff or viewer membership inside the Auth transaction when the server supplies the designated app metadata. Ordinary signups get no membership. Existing records and assignments are preserved.
 

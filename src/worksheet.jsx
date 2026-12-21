@@ -5,7 +5,7 @@ import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } 
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
 import { editDraft } from './repeat.js';
-import { addRoll, blankSheet, maxParts, measure, measurements, newBalance, newRow, removeRoll, setParts, sheetPayload, upgradeDraft } from './worksheet.js';
+import { addRoll, blankSheet, layerWidth, maxParts, measure, shrinkages, newBalance, newRow, removeRoll, setParts, sheetPayload, upgradeDraft } from './worksheet.js';
 
 const decimal = { type:'number', inputMode:'decimal', min:0, step:0.001, max:100000000 };
 const integer = { ...decimal, inputMode:'numeric', step:1 };
@@ -92,27 +92,29 @@ function Summary({ sheet, data, update }) {
       <div><span>Regular pieces</span><span>{number(data.mainPieces)}</span></div>
       <div><span>Balance pieces</span><span>{number(data.balancePieces)}</span></div>
       <BaleDifferences data={data}/>
-      <div><span>Average</span><span>{data.average === null ? '—' : data.average.toFixed(3) + ' m/pc'}</span></div>
+      <div><span>Average</span><small>{m(data.inward)} ÷ {qty(data.pieces)}</small>
+        <strong>{data.average === null ? '—' : data.average.toFixed(3) + ' m/pc'}</strong></div>
       <div className="result grand" aria-live="polite"><span>Total cutting</span><strong>{qty(data.pieces)}</strong></div>
     </section>
   </div>;
 }
 
-function PrintSheet({ sheet, data }) {
+function PrintSheet({ sheet, data, showWidth }) {
   const bale = id => sheet.rolls.find(r => r.id === id)?.bale;
   return <section className="print-only print-sheet">
     <h1>Jeans Cutting Book · {sheet.lot_no || 'Draft'}</h1>
     {sheet.repeat_lot_no && <p>Repeat Lot No. {sheet.repeat_lot_no}</p>}
     {sheet.design_photo && <img className="print-design" src={'data:image/jpeg;base64,' + sheet.design_photo} alt="Design photo"/>}
     <p>{[sheet.cutting_date,sheet.sort_no && 'Sort ' + sheet.sort_no,sheet.colour,sheet.fit,sheet.lay && 'Lay ' + m(sheet.lay)].filter(Boolean).join(' · ')}</p>
-    <p>{measurements.filter(([key])=>sheet[key] !== '' && sheet[key] != null).map(([key,label,unit])=>label+' '+sheet[key]+' '+unit).join(' · ')}</p>
+    <p>{shrinkages.filter(([key])=>sheet[key] !== '' && sheet[key] != null).map(([key,label,unit])=>label+' '+sheet[key]+' '+unit).join(' · ')}</p>
     <h2>Fabric difference by bale</h2>
-    <DataTable label="Print rolls" headings={['Bale No.','Parts','Inward','Main cutting','Sample','Balance cutting','Other','Total used','Difference']}>
+    <DataTable label="Print rolls" headings={['Bale No.','Parts',...(showWidth?['Layer width (in)']:[]),'Inward','Main cutting','Sample','Balance cutting','Other','Total used','Difference']}>
       <tbody>{data.rolls.map((r,i) => <tr key={r.id}><th>{baleLabel(r,i)}</th><td>{r.p}</td>
+        {showWidth && <td>{r.width_inches || '—'}</td>}
         <td>{r.metres ? m(r.metres) : '—'}</td><td>{m(r.main)}</td><td>{m(r.sample)}</td>
         <td>{m(r.balance)}</td><td>{m(r.other)}</td><td>{m(r.used)}</td>
         <td>{r.metres ? <FabricDifference value={r.remaining}/> : '—'}</td></tr>)}</tbody>
-      <tfoot><tr><th colSpan={2}>Lot net</th><td>{m(data.inward)}</td><td>{m(data.main)}</td>
+      <tfoot><tr><th colSpan={showWidth?3:2}>Lot net</th><td>{m(data.inward)}</td><td>{m(data.main)}</td>
         <td>{m(data.sample)}</td><td>{m(data.balance)}</td><td>{m(data.other)}</td>
         <td>{m(data.consumed)}</td><td>{data.rolls.every(r => r.metres) ? m(data.remaining) : '—'}</td></tr></tfoot>
     </DataTable>
@@ -123,7 +125,7 @@ function PrintSheet({ sheet, data }) {
     {data.balances.map(b => <p key={b.id}><b>Bale {bale(b.roll)}</b> · {sheet.balance_sizes.filter(s => Number(b.counts[s])>0).map(s => s+' × '+b.counts[s]).join(', ')} · {qty(b.total)} · {m(b.metres)} · {b.details}</p>)}
     <p>{qty(data.balancePieces)} · {m(data.balance)}</p>
     <p>Consumption {m(data.main)} main + {m(data.sample)} sample + {m(data.balance)} balance + {m(data.other)} other = {m(data.consumed)}</p>
-    <p>Average {data.average?.toFixed(3) ?? '—'} m/pc</p>
+    <p>Average {data.pieces ? m(data.inward)+' ÷ '+qty(data.pieces)+' = '+data.average.toFixed(3)+' m/pc' : '—'}</p>
     <h2>Total cutting {qty(data.mainPieces)} regular + {qty(data.balancePieces)} balance = {qty(data.pieces)}</h2>
   </section>;
 }
@@ -230,8 +232,17 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   const label = (scope,key,fallback) => fieldLabel(settings,scope,key,fallback);
   const show = (scope,key) => fieldVisible(settings,scope,key);
   const currentRoll = sheet.rolls.at(-1).id;
+  const [widthKey,widthName,widthUnit,widthMin,widthMax] = layerWidth;
+  const showWidth = show('batch',widthKey);
+  const widthLabel = label('batch',widthKey,widthName+' ('+widthUnit+')');
+  const rollFields = [
+    ['bale','Bale number',{ required:true,maxLength:120 },label('batch','batch_no','Bale No.')],
+    ['metres','Metres',{ ...decimal,min:0.001,required:true },label('batch','metres','Metres')],
+    ...(showWidth ? [[widthKey,widthLabel,{ ...decimal,min:widthMin,max:widthMax,step:0.01 },widthLabel]] : []),
+    ['p','Parts',{},'P (Parts)'],['sample','Sample used',decimal,'Sample used (m)'],['other','Other',decimal,'Other (m)']
+  ];
   return <>
-    <PrintSheet sheet={sheet} data={data}/>
+    <PrintSheet sheet={sheet} data={data} showWidth={showWidth}/>
     <form className="worksheet no-print" onSubmit={submit}>
       <div className="sheet-heading"><h1>New Cutting</h1><span className="draft-tag">{sheet === stored ? 'Draft saved' : 'Draft'}</span>
         {(stored || dirty) && <button type="button" className="clear-sheet" onClick={reset} disabled={busy || working}>Clear sheet</button>}</div>
@@ -244,7 +255,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
           {field('colour',label('colour','name','Colour'),{ list:'colours',maxLength:100,required:true,placeholder:'Select or type' })}
           {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ list:'fits',maxLength:250,placeholder:'Select or type' })}
           {show('cut','marker_metres') && field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,placeholder:'0.00' })}
-          {measurements.map(([key,name,unit,min,max]) => show('batch',key) && <div className="lay-field" key={key}>
+          {shrinkages.map(([key,name,unit,min,max]) => show('batch',key) && <div className="lay-field" key={key}>
             {field(key,label('batch',key,name+' ('+unit+')'),{ ...decimal,min,max,step:0.01,placeholder:'0.00' })}
           </div>)}
           <DesignFields draft={sheet} {...{ settings,update,working,setWorking }}/>
@@ -254,19 +265,18 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
         <section className="sheet-card">
           <div className="sheet-line"><h2>Fabric Rolls</h2>
             <button className="button" type="button" onClick={() => update(addRoll(sheet))}>＋ Add Roll</button></div>
-          <DataTable label="Fabric Rolls" className="roll-grid" headings={['Sr.',label('batch','batch_no','Bale No.'),label('batch','metres','Metres'),'P (Parts)','Sample used (m)','Other (m)','Difference','']}>
+          <DataTable label="Fabric Rolls" className="roll-grid" headings={['Sr.',...rollFields.map(field=>field[3]),'Difference','']}>
             <tbody>{data.rolls.map((r,i) => <tr key={r.id}>
               <td data-label="Roll ">{i+1}</td>
-              {[['bale','Bale number',{ required:true,maxLength:120 }],['metres','Metres',{ ...decimal,min:0.001,required:true }],
-                ['p','Parts'],['sample','Sample used',decimal],['other','Other',decimal]].map(([key,name,props]) =>
-                <td key={key} data-label={name + (['sample','other'].includes(key) ? ' (m)' : '')}>
+              {rollFields.map(([key,name,props,heading]) =>
+                <td key={key} data-label={heading}>
                   {key === 'p'
                     ? <PartsCell label={'Parts ' + (i+1)} value={r.p} change={v => update(setParts(sheet,r.id,v))} warn={setError}/>
                     : <Cell label={name + ' ' + (i+1)} value={r[key]} change={v => change('rolls',r.id,{ [key]:v })} {...props}/>}</td>)}
               <td data-label="Difference">{r.metres ? <FabricDifference value={r.remaining}/> : '—'}</td>
               <td><Remove label={'Remove roll ' + (i+1)} click={() => remove('rolls',r.id)} disabled={sheet.rolls.length === 1}/></td>
             </tr>)}</tbody>
-            <tfoot><tr><th colSpan={6}>Total Fabric</th><td colSpan={2}>{m(data.inward)}</td></tr></tfoot>
+            <tfoot><tr><th colSpan={rollFields.length+1}>Total Fabric</th><td colSpan={2}>{m(data.inward)}</td></tr></tfoot>
           </DataTable>
         </section>
         <section className="sheet-card">
