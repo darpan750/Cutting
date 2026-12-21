@@ -58,6 +58,10 @@ To start a lot without cutting quantities, use **Cutting Book → Create empty l
 
 ### Permissions and shared editing
 
+Admins can open **Settings → Create login** to choose a staff or viewer login ID, name and password. Use 3–32 letters, digits, underscores or hyphens for the ID and start with a letter or digit. Enter at least 10 password characters. Share the details privately. The new employee signs in with that ID. Existing email logins keep working. Username accounts have no recovery mailbox. An admin can deactivate a lost login and create a new ID. The register does not store readable passwords.
+
+Open a lot to see the design photo, piece counts, and consumption by bale. Tap the photo to enlarge it. The information icon opens detailed measurements and notes. Use **Colours** to manage colours and **•••** for print, report and archive actions.
+
 | Role | Access |
 | --- | --- |
 | Admin | Full register access. Closes, reopens, edits, archives and restores lots, manages members and settings, and sees the full audit history. |

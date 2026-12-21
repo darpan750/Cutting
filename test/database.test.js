@@ -17,7 +17,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       create role anon;
       create role authenticated;
       create schema auth;
-      create table auth.users (id uuid primary key);
+      create table auth.users (id uuid primary key, email text unique, raw_app_meta_data jsonb, raw_user_meta_data jsonb);
       create function auth.uid() returns uuid language sql stable as
         $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       grant usage on schema auth to authenticated;
@@ -33,6 +33,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.deepEqual((await database.query("select id,position from public.sizes where label='26'")).rows,[{ ...existing,position:7 }]);
     await database.exec(await readFile(new URL('../supabase/migrations/202612200001_lot_design.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612200002_lot_roles.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612200003_member_logins.sql',import.meta.url),'utf8'));
     assert.equal((await database.query('select revision from public.book_settings')).rows[0].revision,2);
     await database.query('insert into auth.users values ($1),($2),($3),($4)',[admin,staff,viewer,unassigned]);
     await database.query("insert into public.members(user_id,display_name,role) values ($1,'Admin','admin'),($2,'Staff','staff'),($3,'Viewer','viewer')",[admin,staff,viewer]);
@@ -259,6 +260,31 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.equal(await photo('LOCK',lockId),null);
     await login(staff);
     assert.equal(await change('LOCK',reopened,'colour','create',{ name:'Red' }),reopened+1);
+
+    await database.exec('reset role');
+    await database.query("select set_config('request.jwt.claim.sub','',false)");
+    const employee = '00000000-0000-4000-8000-000000000005';
+    const info = { login_id:'floor_1',display_name:'Cutting desk',role:'staff',creator:admin };
+    const metadata = patch => JSON.stringify({ cutting_member:{ ...info,...patch } });
+    const email = 'floor_1@users.cuttingbook.invalid';
+    // Untrusted user metadata cannot grant membership. Auth sets server metadata separately.
+    await database.query('insert into auth.users(id,email,raw_user_meta_data) values ($1,$2,$3)',[employee,email,metadata({})]);
+    const member = async () => (await database.query('select login_id,role,created_by,active from public.members where user_id=$1',[employee])).rows[0];
+    assert.equal(await member(),undefined);
+    const attach = values => database.query('update auth.users set raw_app_meta_data=$1 where id=$2',[metadata(values),employee]);
+    await assert.rejects(attach({ creator:staff }),{ code:'42501' });
+    await assert.rejects(attach({ creator:viewer }),{ code:'42501' });
+    await assert.rejects(attach({ role:'admin' }),/Invalid cutting membership/);
+    await assert.rejects(attach({ login_id:'other' }),/Invalid cutting membership/);
+    await attach({});
+    await attach({ role:'viewer' });
+    assert.deepEqual(await member(),{ login_id:'floor_1',role:'staff',created_by:admin,active:true });
+    await database.query('insert into auth.users(id,email,raw_app_meta_data) values (gen_random_uuid(),$1,$2)',
+      ['watch1@users.cuttingbook.invalid',metadata({ login_id:'watch1',role:'viewer' })]);
+    assert.equal((await database.query("select role from public.members where login_id='watch1'")).rows[0].role,'viewer');
+    await login(employee);
+    assert.equal((await database.query('select public.my_role() as role')).rows[0].role,'staff');
+    await assert.rejects(database.query("update public.members set role='admin'"),{ code:'42501' });
   } finally {
     await database.close();
   }

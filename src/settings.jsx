@@ -3,6 +3,7 @@ import { checked, client, rpc, useResource } from './api.js';
 import { registerFields } from './editor.jsx';
 import { Audit } from './register.jsx';
 import { DataTable, Dialog, ErrorNotice, Field, Panel } from './ui.jsx';
+import { CreateLogin } from './create-login.jsx';
 
 const scopes = [['lot','Lot'],['batch','Fabric batch'],['cut','Cutting entry'],['jobwork','Jobwork']];
 const booleanOptions = [['true','Active'],['false','Inactive']];
@@ -106,7 +107,8 @@ export function Settings({ settings, signal, userId, onSaved }) {
   const members = useResource(load,'members',signal);
   const open = (action,row) => setEditor({ action,row,revision:settings.revision });
   return <>
-    <div className="page-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Register settings</h1></div></div>
+    <div className="page-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Register settings</h1></div>
+      <button className="button primary" onClick={() => open('login')}>Create login</button></div>
     <Panel title="Field names & visibility" secondary="Rename fields and hide optional fields across all devices."
       actions={<button className="button small secondary" onClick={() => open('layout',{ hidden:settings.hidden_fields || [], labels:settings.field_labels || {} })}>Rename or hide fields</button>}>
       <p className="remarks">{Object.keys(settings.field_labels || {}).length} renamed · {(settings.hidden_fields || []).length} hidden</p>
@@ -125,15 +127,17 @@ export function Settings({ settings, signal, userId, onSaved }) {
         <td><button className="button small" onClick={() => open('size',size)}>Edit<span className="sr-only"> size {size.label}</span></button></td>
       </tr>)}</tbody></DataTable>
     </Panel>
-    <Panel title="Members" secondary="Create the Auth user in Supabase first, then assign access here."
-      actions={<button className="button small secondary" onClick={() => open('member',blankMember)}>Add member</button>}>
+    <Panel title="Members" secondary="Manage employee logins and access."
+      actions={<><button className="button small" onClick={() => open('member',blankMember)}>Link existing account</button>
+        <button className="button small primary" onClick={() => open('login')}>Create login</button></>}>
       <ErrorNotice error={members.error} retry={members.refresh} />
-      <DataTable label="Register members" headings={['Name','Role','Status','Action']}><tbody>
-        {members.data?.map(member => <tr key={member.user_id}><th scope="row">{member.display_name}</th><td>{member.role}</td><td>{member.active ? 'Active' : 'Inactive'}</td>
+      <DataTable label="Register members" headings={['Name','Login ID','Role','Status','Action']}><tbody>
+        {members.data?.map(member => <tr key={member.user_id}><th scope="row">{member.display_name}</th><td>{member.login_id || 'Email account'}</td><td>{member.role}</td><td>{member.active ? 'Active' : 'Inactive'}</td>
           <td>{member.user_id === userId ? 'You' : <button className="button small" onClick={() => open('member',member)}>Edit<span className="sr-only"> {member.display_name}</span></button>}</td></tr>)}
       </tbody></DataTable>
     </Panel>
     <Audit signal={signal} />
-    {editor && <SettingsEditor editor={editor} settings={settings} close={() => setEditor(null)} saved={message => { setEditor(null); onSaved(message); }} />}
+    {editor?.action === 'login' ? <CreateLogin close={() => setEditor(null)} saved={message => { setEditor(null); onSaved(message); }}/> :
+      editor && <SettingsEditor editor={editor} settings={settings} close={() => setEditor(null)} saved={message => { setEditor(null); onSaved(message); }} />}
   </>;
 }

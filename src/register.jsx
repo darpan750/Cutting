@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { checked, client, rpc, useResource } from './api.js';
 import { LotEditor } from './editor.jsx';
-import { SavedPhoto } from './design.jsx';
-import { lotSizes } from './worksheet.js';
-import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
-import { DataTable, Empty, ErrorNotice, FabricDifference, Facts, Field, Panel, metres } from './ui.jsx';
+import { BalancePieces, Controls, Cutting, Fabric, LotOverview, customFacts, statusLabel } from './lot-view.jsx';
+import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, timeLabel, visibleFacts } from './model.js';
+import { DataTable, Empty, ErrorNotice, Facts, Field, Panel } from './ui.jsx';
 
 const lotHref = lot => `#/lots/${encodeURIComponent(lot)}/record`;
-const statusLabel = lot => lot.archived ? 'Archived' : lot.status === 'complete' ? 'Closed' : 'Open';
 
 function LotList({ rows, settings }) {
   if (!rows.length) return <Empty>No lots match this view.</Empty>;
@@ -80,164 +78,6 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
   </>;
 }
 
-function customFacts(settings, scope, row) {
-  return settings.field_definitions.filter(field => field.scope === scope && field.active && row.extra?.[field.id]).map(field => [field.label,row.extra[field.id]]);
-}
-
-function Controls({ entity, row, open, canWrite, isAdmin }) {
-  if (!canWrite) return null;
-  return <div className="actions no-print">
-    <button type="button" className="button small" onClick={() => open({ entity,row })}>Edit<span className="sr-only"> {entity} {row.name || row.batch_no || row.reference || row.work_type || ''}</span></button>
-    {isAdmin && <button type="button" className="button small delete" onClick={() => open({ entity,row,operation:'delete' })}>Delete</button>}
-  </div>;
-}
-
-function Fabric({ record, settings, permissions }) {
-  return <Panel title="Lot & fabric inward" secondary="Batch and colour records" actions={permissions.canWrite && <>
-    <button type="button" className="button small" onClick={() => permissions.open({ entity:'colour' })}>Add colour</button>
-            <button type="button" className="button small secondary" disabled={!record.colours.length} onClick={() => permissions.open({ entity:'batch' })}>Add fabric batch</button>
-  </>}>
-    {!record.colours.length && <Empty>Add a colour before recording its fabric batches.</Empty>}
-    {record.colours.map(colour => {
-      const batches = record.batches.filter(batch => batch.colour_id === colour.id);
-      return <div className="record-group" key={colour.id}>
-        <div className="section-line"><h3>{colour.name}</h3><Controls entity="colour" row={colour} {...permissions} /></div>
-        {!batches.length && <p className="muted">No fabric batches yet.</p>}
-        {batches.map(batch => <div className="subrecord" key={batch.id}>
-          <div className="section-line"><h4>Batch {batch.batch_no}</h4><Controls entity="batch" row={batch} {...permissions} /></div>
-          <Facts rows={[
-            ...visibleFacts(settings,'batch',[
-              ['metres','Inward',`${number(batch.metres)} m`],['barcode','Barcode',batch.barcode],['roll_count','Rolls',batch.roll_count],['supplier','Mill / supplier',batch.supplier],
-              ['bill_no','Challan / bill',batch.bill_no],['received_on','Inward date',batch.received_on && dateLabel(batch.received_on)],['fabric','Fabric quality',batch.fabric],
-              ['width_inches','Width',batch.width_inches != null ? `${number(batch.width_inches)} in` : null],
-              ['shrink_length','Length shrinkage',batch.shrink_length != null ? `${number(batch.shrink_length)}%` : null],
-              ['shrink_width','Width shrinkage',batch.shrink_width != null ? `${number(batch.shrink_width)}%` : null],
-              ['remarks','Remarks',batch.remarks],
-            ]), ['P (Parts)',batch.p_count],['Sample used',batch.sample_metres ? number(batch.sample_metres) + ' m' : null],
-            ['Other',batch.other_metres ? number(batch.other_metres) + ' m' : null], ...customFacts(settings,'batch',batch),
-          ]} />
-        </div>)}
-      </div>;
-    })}
-  </Panel>;
-}
-
-function Cutting({ record, settings, permissions }) {
-  const totals = sizeTotals(record.cuts);
-  const sizes = lotSizes(settings.sizes,record.lot.sheet_size_ids,totals);
-  const labelFor = (key,label) => fieldLabel(settings,'cut',key,label);
-  const showReference = fieldVisible(settings,'cut','reference');
-  const showRoll = fieldVisible(settings,'cut','roll_metres');
-  const referenceLabel = showReference ? `${fieldLabel(settings,'colour','name','Colour')} / ${labelFor('reference','reference')}` : fieldLabel(settings,'colour','name','Colour');
-  const columns = [['roll_metres','Roll m'],['marker_metres','Marker m'],['layers','Layers']].filter(([key]) => fieldVisible(settings,'cut',key));
-  const leadingColumns = [referenceLabel,labelFor('batch_id','Batch'),labelFor('cut_on','Cut date'),...columns.map(([key,label]) => labelFor(key,label)),'Ratio'];
-  const heading = [...leadingColumns,...sizes.map(size => size.label),labelFor('pieces','Main pcs'),labelFor('balance_pieces','Balance pcs'),'Total pcs'];
-  return <Panel title="Size ratio & cutting summary" secondary="Size columns include main and balance pieces" actions={permissions.canWrite &&
-    <button type="button" className="button small secondary" disabled={!record.batches.length} onClick={() => permissions.open({ entity:'cut' })}>Add cutting entry</button>}>
-    {!record.cuts.length ? <Empty>{record.batches.length ? 'No cutting entries yet.' : 'Add a fabric batch before recording a cut.'}</Empty> : <>
-      <div className={sizes.length > 8 ? 'no-print' : ''}><DataTable label="Size-wise cutting register" headings={heading} className="register-table numeric">
-        <tbody>{record.colours.map(colour => {
-          const batches = record.batches.filter(batch => batch.colour_id === colour.id);
-          const cuts = record.cuts.filter(cut => batches.some(batch => batch.id === cut.batch_id));
-          if (!cuts.length) return null;
-          const summary = reconcile(batches,cuts);
-          const colourSizes = sizeTotals(cuts);
-          return <ColourCutRows key={colour.id} {...{ colour,batches,cuts,summary,colourSizes,sizes,permissions,showReference,columns }} />;
-        })}</tbody>
-        <tfoot><tr><th scope="row" colSpan={leadingColumns.length}>Lot total</th>{sizes.map(size => <td key={size.id}>{number(totals.get(size.id))}</td>)}
-          {(() => { const total = reconcile(record.batches,record.cuts); return <><td>{number(total.mainPieces)}</td><td>{number(total.balancePieces)}</td><td>{number(total.pieces)}</td></>; })()}</tr></tfoot>
-      </DataTable></div>
-      {sizes.length > 8 && <div className="print-only">{record.cuts.map(cut => {
-        const batch = record.batches.find(row => row.id === cut.batch_id);
-        const colour = record.colours.find(row => row.id === batch?.colour_id);
-        const labels = new Map(sizes.map(size => [size.id,size.label]));
-        return <div key={cut.id} className="subrecord"><h4>{colour?.name} · {batch?.batch_no} · {showReference && cut.reference || 'Cut'} · {dateLabel(cut.cut_on)}</h4>
-          <Facts rows={[
-            ...columns.map(([key,label]) => [labelFor(key,label),cut[key]]),
-            ...cut.quantities.map(row => [labels.get(row.size_id),`${number(row.pieces)} ${labelFor('pieces','main')} + ${number(row.balance_pieces)} ${labelFor('balance_pieces','balance')}${cut.method === 'ratio' ? ` · ratio ${row.ratio}` : ''}`]),
-          ]} /></div>;
-      })}</div>}
-      <DataTable label="Fabric use by cutting entry" headings={[...leadingColumns.slice(0,3),labelFor('main_used','Main used m'),labelFor('balance_used','Balance used m'),labelFor('waste_metres','Waste m'),...(showRoll ? ['Roll remaining m'] : [])]} className="numeric">
-        <tbody>{record.cuts.map(cut => {
-          const batch = record.batches.find(row => row.id === cut.batch_id);
-          const colour = record.colours.find(row => row.id === batch?.colour_id);
-          const roll = cut.roll_metres == null ? null : reconcile([{ metres:cut.roll_metres }],[cut]);
-          return <tr key={cut.id}><th scope="row">{colour?.name}{showReference && cut.reference && ` · ${cut.reference}`}</th>
-            <td>{batch?.batch_no}</td><td>{dateLabel(cut.cut_on)}</td><td>{number(cut.main_used)}</td><td>{number(cut.balance_used)}</td>
-            <td>{number(cut.waste_metres)}</td>{showRoll && <td className={roll?.remaining < 0 ? 'negative' : ''}>{roll ? number(roll.remaining) : '—'}</td>}</tr>;
-        })}</tbody>
-      </DataTable>
-      {record.cuts.map(cut => {
-        const notes = [...visibleFacts(settings,'cut',[['remarks','Remarks',cut.remarks]]), ...customFacts(settings,'cut',cut)].filter(([,value]) => value);
-        return notes.length > 0 && <div key={cut.id} className="subrecord"><h4>{showReference && cut.reference || 'Cut'} · {dateLabel(cut.cut_on)}</h4><Facts rows={notes} /></div>;
-      })}
-    </>}
-  </Panel>;
-}
-
-function ColourCutRows({ colour,batches,cuts,summary,colourSizes,sizes,permissions,showReference,columns }) {
-  return <>
-    {cuts.map(cut => {
-      const numbers = reconcile([], [cut]);
-      const bySize = new Map(cut.quantities.map(quantity => [quantity.size_id,quantity]));
-      return <tr key={cut.id}><th scope="row">{colour.name}{showReference && cut.reference && ` · ${cut.reference}`}<Controls entity="cut" row={cut} {...permissions} /></th>
-        <td>{batches.find(batch => batch.id === cut.batch_id)?.batch_no}</td><td>{dateLabel(cut.cut_on)}</td>
-        {columns.map(([key]) => <td key={key}>{cut[key] == null ? '—' : number(cut[key])}</td>)}
-        <td>{cut.method === 'ratio' ? number(cut.quantities.reduce((sum,quantity) => sum + quantity.ratio,0)) : '—'}</td>
-        {sizes.map(size => {
-          const quantity = bySize.get(size.id);
-          return <td key={size.id}>{number(Number(quantity?.pieces || 0) + Number(quantity?.balance_pieces || 0))}
-            {cut.method === 'ratio' && quantity?.ratio > 0 && <small className="cell-note">ratio {quantity.ratio}</small>}
-            {quantity?.balance_pieces > 0 && <small className="cell-note">{number(quantity.balance_pieces)} bal.</small>}</td>;
-        })}
-        <td>{number(numbers.mainPieces)}</td><td>{number(numbers.balancePieces)}</td><td><strong>{number(numbers.pieces)}</strong></td>
-      </tr>;
-    })}
-    <tr className="subtotal"><th scope="row" colSpan={4 + columns.length}>{colour.name} total</th>{sizes.map(size => <td key={size.id}>{number(colourSizes.get(size.id))}</td>)}
-      <td>{number(summary.mainPieces)}</td><td>{number(summary.balancePieces)}</td><td>{number(summary.pieces)}</td></tr>
-  </>;
-}
-
-function BalancePieces({ record, settings, permissions, summary }) {
-  const labels = new Map(settings.sizes.map(s => [s.id,s.label]));
-  const entries = record.cuts.filter(cut => cut.balance_used > 0 || cut.quantities.some(q => q.balance_pieces > 0));
-  return <Panel title="Balance Pieces" actions={permissions.canWrite &&
-    <button type="button" className="button small secondary" disabled={!record.batches.length}
-      onClick={() => permissions.open({ entity:'cut',balanceOnly:true })}>Add balance</button>}>
-    {!entries.length ? <Empty>No balance pieces recorded.</Empty> :
-      <DataTable label="Balance piece details" headings={['Bale / colour','Date','Size × pieces','Pieces','Fabric used (m)','Details']}>
-        <tbody>{entries.map(cut => {
-          const batch = record.batches.find(b => b.id === cut.batch_id);
-          const colour = record.colours.find(c => c.id === batch?.colour_id);
-          const quantities = cut.quantities.filter(q => q.balance_pieces > 0);
-          return <tr key={cut.id}>
-            <th>{batch?.batch_no} · {colour?.name}{permissions.canWrite && <div className="no-print">
-              <button type="button" className="button small" onClick={() => permissions.open({ entity:'cut',row:cut })}>Edit entry</button>
-            </div>}</th>
-            <td>{dateLabel(cut.cut_on)}</td><td>{quantities.map(q => labels.get(q.size_id) + ' × ' + number(q.balance_pieces)).join(', ') || '—'}</td>
-            <td>{number(quantities.reduce((total,q) => total + Number(q.balance_pieces),0))}</td>
-            <td>{number(cut.balance_used)}</td><td className="balance-details">{cut.remarks || '—'}</td>
-          </tr>;
-        })}</tbody>
-        <tfoot><tr><th colSpan={3}>Total balance</th><td>{number(summary.balancePieces)}</td><td>{number(summary.balance)}</td><td/></tr></tfoot>
-      </DataTable>}
-  </Panel>;
-}
-
-function Reconciliation({ record, summary }) {
-  const metrics = (label, charts, id) => <tr key={id ?? label}><th scope="row">{label}</th><td>{number(charts.inward)}</td><td>{number(charts.main)}</td>
-    <td>{number(charts.balance)}</td><td>{number(charts.extras)}</td><td>{number(charts.used)}</td><td>{number(charts.waste)}</td>
-    <td>{id ? <FabricDifference value={charts.remaining}/> : metres(charts.remaining)}</td><td>{charts.average == null ? '—' : number(charts.average)}</td></tr>;
-  return <Panel title="Fabric difference by bale" secondary="Difference = inward − total used − wastage">
-    <DataTable label="Fabric difference by bale" headings={['Bale No. / colour', 'Inward m','Main used m','Balance used m','Sample + other m','Total used m','Waste m','Difference','Used m / piece']} className="numeric">
-      <tbody>{record.batches.map(batch => {
-        const colour = record.colours.find(item => item.id === batch.colour_id);
-        return metrics(`${batch.batch_no} · ${colour?.name || ''}`, reconcile([batch],record.cuts.filter(cut => cut.batch_id === batch.id)), batch.id);
-      })}</tbody>
-      <tfoot>{metrics('Lot net',summary)}</tfoot>
-    </DataTable>
-  </Panel>;
-}
 
 function Jobwork({ record, settings, permissions }) {
   const labelFor = (key,label) => fieldLabel(settings,'jobwork',key,label);
@@ -313,36 +153,18 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   if (!lot) return <><a className="button no-print" href="#/lots">All lots</a><ErrorNotice error={error} retry={refresh} />
     <Empty>{loading ? 'Loading lot…' : error ? 'The lot could not be refreshed.' : 'Lot unavailable.'}</Empty>{activeEditor}</>;
   const summary = reconcile(record.batches,record.cuts);
-  return <>
+  const view = { record,settings,permissions,summary };
+  return <article className="lot-view">
     <div className="print-only"><strong>{settings.business_name}</strong><p>LOT CUTTING & JOBWORK REGISTER</p></div>
-    <div className="page-heading"><div><a className="eyebrow no-print" href="#/lots">LOT REGISTER</a><h1>Lot {lot.lot_no}</h1>
-      <p>{dateLabel(lot.cutting_date)}{fieldVisible(settings,'lot','style_no') && lot.style_no && ` · ${fieldLabel(settings,'lot','style_no','Style')} ${lot.style_no}`} <span className={`badge ${statusLabel(lot).toLowerCase()}`}>{statusLabel(lot)}</span></p></div>
-      {role !== 'viewer' && <div className="actions no-print"><button type="button" className="button" onClick={() => window.print()}>Print lot</button>
-        <a className="button" href={`#/reports/${encodeURIComponent(lot.lot_no)}`}>Lot report</a>
-        {canWrite && <button type="button" className="button primary" onClick={() => open({ entity:'lot',row:lot })}>Edit lot</button>}
-        {isAdmin && !lot.archived && <button type="button" className="button" onClick={() => open({ entity:'lot',row:lot,operation:closed ? 'reopen' : 'close' })}>
-          {closed ? 'Reopen lot' : 'Close lot'}</button>}
-        {isAdmin && <button className={`button ${lot.archived ? '' : 'delete'}`} type="button" onClick={() => open({ entity:'lot',row:lot,operation:lot.archived ? 'restore' : 'delete' })}>
-          {lot.archived ? 'Restore lot' : 'Delete lot'}</button>}</div>}</div>
     <ErrorNotice error={error} retry={refresh} />
-    {closed && role === 'staff' && <p className="notice no-print" role="status">This lot is closed. Ask an admin to reopen it before making changes.</p>}
-    <div className="metrics lot-metrics">{[['Total pieces',number(summary.pieces)],['Fabric inward',`${number(summary.inward)} m`],['Net fabric difference',metres(summary.remaining)],['Cutting entries',number(record.cuts.length)]].map(([label,value],index) =>
-      <div key={label} className={`metric ${index === 0 ? 'featured' : ''}`}><span>{label}</span><strong>{value}</strong></div>)}</div>
-    <Panel title="Lot details"><Facts rows={[
-      ['Repeat Lot No.',lot.repeat_lot_no],
-      ['Design photo',lot.design_photo_id && <SavedPhoto lot={lot}/>],
-      ...visibleFacts(settings,'lot',[
-        ['register_no','Register no.',lot.register_no],['order_no','Order / soft no.',lot.order_no],['style_no','Style',lot.style_no],
-        ['fit','Fit',lot.fit],['item','Item',lot.item],['party','Party',lot.party],['sort_no','Sort no.',lot.sort_no],['cutting_master','Cutting master',lot.cutting_master],
-      ]),['Lay multiplier',lot.lay_multiplier],['Updated',timeLabel(lot.updated_at)],...customFacts(settings,'lot',lot),
-    ]} /></Panel>
-    <Fabric {...{ record,settings,permissions }} /><Cutting {...{ record,settings,permissions }} />
-    <BalancePieces {...{ record,settings,permissions,summary }} />
-    <Reconciliation record={record} summary={summary} />
-    <Jobwork {...{ record,settings,permissions }} />
-    {fieldVisible(settings,'lot','remarks') && <Panel title={fieldLabel(settings,'lot','remarks','Accessories & remarks')}><p className="remarks">{lot.remarks || '—'}</p></Panel>}
+    <LotOverview {...view} role={role}/>
+    <Fabric {...view}/>
+    <Cutting {...view}/>
+    <BalancePieces {...view}/>
+    {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title={fieldLabel(settings,'lot','remarks','Accessories & remarks')}><p className="remarks">{lot.remarks}</p></Panel>}
+    {(canWrite || record.jobwork.length > 0) && <Jobwork {...view}/>}
     <div className="signatures print-only"><span>Cutting master</span><span>Supervisor</span><span>Authorized sign</span></div>
     {role !== 'viewer' && <Audit lot={lotNo} signal={signal} />}
     {activeEditor}
-  </>;
+  </article>;
 }

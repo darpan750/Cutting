@@ -6,9 +6,11 @@ import { CuttingSheet } from './worksheet.jsx';
 import { Dashboard, LotPage, Register } from './register.jsx';
 import { Reports } from './reports.jsx';
 import { Settings } from './settings.jsx';
+import { loginEmail, recoveryEmail } from './login.js';
 import { Empty, ErrorNotice, Field } from './ui.jsx';
 import './style.css';
 import './worksheet.css';
+import './lot-view.css';
 
 const appBase = import.meta.env.BASE_URL;
 
@@ -48,9 +50,9 @@ function Login() {
     setMessage('');
     try {
       if (recover) {
-        await checked(client.auth.resetPasswordForEmail(email.trim(),{ redirectTo:new URL(appBase,window.location.origin).href }));
+        await checked(client.auth.resetPasswordForEmail(recoveryEmail(email),{ redirectTo:new URL(appBase,window.location.origin).href }));
         setMessage('If your account can receive a reset link, check your email.');
-      } else await checked(client.auth.signInWithPassword({ email:email.trim(),password }));
+      } else await checked(client.auth.signInWithPassword({ email:loginEmail(email),password }));
     } catch (failure) { setError(failure); }
     finally { setBusy(false); }
   }
@@ -58,7 +60,8 @@ function Login() {
     {!recover && <p>Sign in to your factory’s shared lot register.</p>}
     <form onSubmit={submit} className="login-form">
       <ErrorNotice error={error} />{message && <p className="notice" role="status">{message}</p>}
-      <Field label="Email" type="email" autoComplete="username" required value={email} change={setEmail} />
+      <Field label={recover ? 'Email' : 'Login ID or email'} autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} change={setEmail} />
+      {recover && <p>For a staff or viewer login ID, ask your admin for help. Reset links are for email accounts.</p>}
       {!recover && <Field label="Password" type="password" autoComplete="current-password" required value={password} change={setPassword} />}
       <button className="button primary" disabled={busy}>{busy ? 'Please wait…' : recover ? 'Send reset link' : 'Sign in'}</button>
       <button className="button" type="button" disabled={busy} onClick={() => { setRecover(!recover); setError(null); setMessage(''); }}>

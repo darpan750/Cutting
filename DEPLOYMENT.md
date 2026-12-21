@@ -17,8 +17,11 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 5. [`supabase/migrations/202612190002_default_sizes.sql`](supabase/migrations/202612190002_default_sizes.sql)
 6. [`supabase/migrations/202612200001_lot_design.sql`](supabase/migrations/202612200001_lot_design.sql)
 7. [`supabase/migrations/202612200002_lot_roles.sql`](supabase/migrations/202612200002_lot_roles.sql)
+8. [`supabase/migrations/202612200003_member_logins.sql`](supabase/migrations/202612200003_member_logins.sql)
 
-Apply only migrations that have not yet run. A register with repeat lots and design photos needs just file 7. Run it before publishing the frontend. It restricts viewer access and locks closed lots for staff. The existing `complete` status means closed. Existing records and membership assignments are preserved.
+Apply only migrations that have not yet run. A register with admin lot closure needs just file 8. It attaches staff or viewer membership inside the Auth transaction when the server supplies the designated app metadata. Ordinary signups get no membership. Existing records and assignments are preserved.
+
+Deploy [create-book-login](supabase/functions/create-book-login/index.ts) as a Supabase Edge Function named `create-book-login` before publishing the frontend. Keep JWT verification enabled. Use the dashboard editor or run `supabase functions deploy create-book-login --project-ref YOUR_PROJECT_REF` from this repository. If hosting elsewhere, change the allowed site origin in the function. It uses Supabase's built-in server environment. Never put a service role or secret key in a Vite variable or the static site.
 
 File 6 adds the optional repeat number, photo storage, access rules and transactional save functions. Photos count toward database storage. Include the `lot_photos` table in database backups. No public storage bucket is needed.
 
@@ -41,7 +44,7 @@ from auth.users
 where lower(email) = lower('REPLACE_WITH_YOUR_ADMIN_EMAIL');
 ```
 
-Confirm that PostgreSQL inserted one row. For each other employee, create or invite their Auth user in Supabase, copy the user UUID, and add them in the app under **Settings → Members**. Choose Admin, Staff, or Viewer. An Auth account with no active membership has no access to the register. Deactivate membership in the app to remove database access. [Supabase Auth users](https://supabase.com/docs/guides/auth/users).
+Confirm that PostgreSQL inserted one row. For staff and viewers, use **Settings → Create login** in the app. For a pre-existing Auth user, choose **Members → Link existing account** and enter the Auth user UUID. Deactivate membership to remove register access. [Supabase Auth users](https://supabase.com/docs/guides/auth/users).
 
 ## 5. Build and host the frontend
 

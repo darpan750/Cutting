@@ -1,0 +1,133 @@
+.login-options { display:grid; grid-template-columns:minmax(8rem,1fr) 1.6fr; align-items:center; gap:1rem; background:#eff7f6; padding:.8rem; margin:.9rem 0; border-radius:.6rem; }
+.login-note,.login-options p { font-size:.9rem; line-height:1.5; color:#465d70; }
+.login-note { margin:.6rem 0; }
+.show-password { display:flex; gap:.5rem; align-items:center; margin:.7rem 0; cursor:pointer; }
+.show-password input { width:1.05rem; height:1.05rem; min-height:0; accent-color:var(--teal); }
+
+.book-icon { width:1.1rem; height:1.1rem; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.lot-view { --line:#d6e0e8; color:#132c45; font-variant-numeric:tabular-nums; }
+.lot-bar,.lot-bar a,.lot-title,.lot-name,.colour-edit { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; }
+.lot-bar,.lot-title,.colour-edit { justify-content:space-between; }
+.lot-bar { margin:0 0 .9rem; color:#597083; font-size:.86rem; }
+.lot-bar a { text-decoration:none; font-weight:700; font-size:.95rem; gap:.4rem; }
+.lot-view .button { gap:.42rem; min-height:39px; border-radius:.5rem; }
+.lot-overview,.lot-view .panel { background:white; border:1px solid var(--line); margin-bottom:1rem; border-radius:14px; box-shadow:0 2px 4px #132c4505; }
+.lot-identity { display:flex; align-items:center; gap:clamp(1rem,2vw,2rem); padding:clamp(1rem,1.6vw,1.5rem); }
+.lot-photo,.attach-design { flex:none; position:relative; width:clamp(145px,15vw,196px); }
+.lot-photo .photo-preview { display:block; width:100%; padding:0; border:1px solid #d7e1ea; border-radius:10px; background:#f3f6f8; overflow:hidden; }
+.lot-photo .photo-preview img { width:100%; height:clamp(180px,17vw,222px); object-fit:contain; }
+.zoom-cue { display:grid; place-items:center; pointer-events:none; position:absolute; bottom:.5rem; right:.5rem; padding:.45rem; border-radius:.45rem; color:white; background:#132c45d9; }
+.lot-photo:not(:has(.photo-preview)) .zoom-cue { display:none; }
+.attach-design { width:110px; min-height:120px; background:#f4f9fa; color:var(--teal); display:grid; align-content:center; justify-items:center; gap:.5rem; border:1px dashed #9bb9bf; border-radius:.75rem; font-size:.85rem; font-weight:650; }
+.attach-design:hover { background:#e2f3ef; }
+.attach-design .book-icon { width:26px; height:26px; }
+.lot-data { flex:1; min-width:0; }
+.lot-title { padding-bottom:1.1rem; gap:1rem; }
+.lot-title>div:first-child { min-width:0; }
+.lot-title h1 { font-size:clamp(1.65rem,2.8vw,2.35rem); letter-spacing:-.044em; }
+.lot-title p { margin-top:.45rem; font-size:.9rem; color:var(--muted); }
+.lot-name { gap:.8rem; }
+.lot-name .badge { padding:.28rem .7rem; }
+.lot-title .primary { background:#00796f; border-color:#00796f; }
+.lot-more { position:relative; }
+.lot-more summary { list-style:none; letter-spacing:.12em; cursor:pointer; }
+.lot-more summary::-webkit-details-marker { display:none; }
+.lot-more>div { position:absolute; top:calc(100% + 6px); right:0; padding:.35rem; background:white; z-index:3; border:1px solid var(--line); border-radius:.6rem; box-shadow:0 8px 24px #132c4526; width:10rem; }
+.lot-more a,.lot-more button { display:block; padding:.72rem; border:0; background:white; border-radius:.3rem; color:var(--navy); text-align:left; width:100%; text-decoration:none; font-weight:600; font-size:.94rem; }
+.lot-more a:hover,.lot-more button:hover { background:#eef5f7; }
+.lot-more .remove { color:var(--danger); }
+.lot-data .facts { grid-template-columns:repeat(auto-fill,minmax(min(9rem,100%),1fr)); gap:1rem; border-top:1px solid #e2eaf1; padding:1rem 0 0; }
+.lot-data .facts dt,.lot-stats span { font-size:.82rem; color:#556b80; font-weight:550; }
+.lot-data .facts dd { color:var(--navy); font-size:1.04rem; margin-top:.2rem; }
+.lot-stats { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); background:#f7fafc; border-top:1px solid var(--line); border-radius:0 0 13px 13px; overflow:hidden; }
+.lot-stats div { padding:1rem clamp(.7rem,1.55vw,1.4rem); display:grid; gap:.24rem; }
+.lot-stats div+div { border-left:1px solid #e1e9ef; }
+.lot-stats strong { font-size:clamp(1.12rem,1.65vw,1.5rem); overflow-wrap:anywhere; line-height:1.15; letter-spacing:-.025em; }
+.lot-stats div:first-child { background:#11314c; color:white; }
+.lot-stats div:first-child span { color:#d5e5ef; }
+.lot-stats div:last-child { background:#e1f4f0; color:#02675e; }
+.lot-view .panel-heading { background:white; padding:.8rem 1.1rem; min-height:3.6rem; border-color:#e3e9ef; }
+.lot-view .panel-heading h2 { font-size:1.15rem; letter-spacing:-.02em; }
+.lot-view .panel-heading p { display:none; }
+.lot-view .panel-heading .secondary { background:white; border-color:#79b8b2; color:#006c63; }
+.lot-view .panel-heading .secondary:hover { background:#e8f8f6; }
+.lot-view .empty { padding:.9rem 1.1rem; text-align:left; font-size:.91rem; }
+.record-actions { display:inline-flex; align-items:center; justify-content:end; gap:2px; vertical-align:middle; }
+.record-actions button,.entry-info { background:transparent; display:inline-grid; place-items:center; width:34px; height:34px; border:0; border-radius:.4rem; color:#3e617c; vertical-align:middle; }
+.record-actions button:hover,.entry-info:hover { background:#e3f2f1; color:#006960; }
+.record-actions .remove:hover { color:var(--danger); background:#fcebea; }
+.entry-info { width:29px; height:29px; color:#688097; padding:0; }
+.colour-edit { padding:.45rem; border-bottom:1px solid var(--line); }
+@media screen {
+  .lot-view .panel :is(th,td) { padding:.57rem .74rem; font-size:.92rem; border-color:#e4ebf1; }
+  .lot-view .panel :is(td,th):has(.record-actions) { padding-block:.32rem; }
+  .lot-view .panel :is(th,td):first-child { padding-left:1.12rem; }
+  .lot-view .panel :is(th,td):last-child { padding-right:1.12rem; }
+  .lot-view .panel thead th { font-size:.81rem; color:#425a70; font-weight:650; background:#f0f5f8; white-space:nowrap; }
+  .lot-view .panel tbody tr:nth-child(even) { background:#fbfcfe; }
+  .lot-view .panel tbody tr:hover { background:#f4f9fb; }
+  .lot-view .panel tfoot tr>* { border:none; padding-block:.72rem; }
+  .lot-view .panel tfoot { background:#e0f3ef !important; color:#0b514e; }
+  .lot-view .panel .size-book :is(th,td):not(:first-child) { text-align:center; min-width:2.65rem; }
+  .lot-view .bale-table :is(th,td):not(:first-child), .lot-view .balance-book tr>*:nth-child(n+5) { text-align:right; }
+  .lot-view .bale-table :is(thead,tbody) tr>*:nth-child(2) { text-align:left; }
+  .lot-view .table-scroll { scrollbar-color:#b8c9d6 #eef3f6; }
+  .lot-view .panel :is(.bale-table,.size-book,.balance-book) tr>th:first-child { position:sticky; left:0; z-index:1; background:#fff; box-shadow:1px 0 #e2eaf1; white-space:nowrap; }
+  .lot-view .panel thead tr>th:first-child { background:#f0f5f8; }
+  .lot-view .panel :is(.bale-table,.size-book,.balance-book) tfoot tr>th:first-child { background:#e0f3ef; position:static; }
+  .lot-view .panel .balance-book td { white-space:nowrap; }
+  .lot-view .panel .balance-book .balance-details { white-space:pre-wrap; min-width:9rem; }
+}
+@media screen and (max-width:960px) {
+  .lot-stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .lot-stats div:nth-child(n+4) { border-top:1px solid var(--line); }
+  .lot-data .facts { grid-template-columns:repeat(auto-fit,minmax(min(7rem,100%),1fr)); }
+  .lot-view .panel :is(th,td) { padding-inline:.57rem; }
+}
+@media screen and (max-width:700px) {
+  .lot-identity { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:.9rem; gap:1rem .65rem; }
+  .lot-data,.lot-title { display:contents; }
+  .lot-title>div:first-child { grid-column:1; grid-row:1; }
+  .lot-identity:not(:has(.lot-photo,.attach-design)) .lot-title>div:first-child { grid-column:1/-1; }
+  .lot-photo,.attach-design { grid-column:2; grid-row:1; width:clamp(80px,25vw,136px); }
+  .lot-photo .photo-preview img { height:clamp(105px,30vw,160px); }
+  .zoom-cue { padding:.26rem; right:.25rem; bottom:.25rem; }
+  .attach-design { min-height:85px; font-size:.76rem; }
+  .lot-name { gap:.4rem; }
+  .lot-name h1 { font-size:1.55rem; }
+  .lot-title p { font-size:.82rem; }
+  .lot-data .facts { grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); padding-top:.8rem; gap:.8rem; }
+  .lot-data .facts dd { font-size:.94rem; }
+  .lot-title .actions { grid-column:1/-1; grid-row:3; justify-content:end; }
+  .lot-title .actions>button { flex:auto; font-size:.88rem; padding-inline:.48rem; }
+  .lot-stats div { padding:.75rem .54rem; gap:.3rem; }
+  .lot-stats strong { font-size:1.05rem; }
+  .lot-stats span { font-size:.74rem; }
+  .lot-bar span { font-size:.72rem; }
+  .lot-view .panel-heading { padding:.72rem; }
+  .lot-view .panel-heading h2 { font-size:1.04rem; }
+  .lot-view .panel-heading .button { font-size:.8rem; padding-inline:.52rem; min-height:38px; }
+  .lot-view .panel :is(th,td):first-child { padding-left:.75rem; }
+  .lot-view .panel :is(.bale-table,.size-book,.balance-book) tr>th:first-child { min-width:7.5rem; max-width:41vw; white-space:normal; overflow-wrap:anywhere; }
+  .lot-view .panel :is(.size-book,.balance-book) tr>th:first-child { min-width:8.5rem; }
+  .lot-title .actions:has(>details:only-child) { grid-row:2; grid-column:2; align-self:end; }
+  .lot-data:has(.lot-more:only-child) .facts { padding-right:3.2rem; grid-row:2; }
+  .record-actions button,.entry-info { height:39px; }
+  .login-options { grid-template-columns:1fr; gap:.6rem; }
+}
+@media print {
+  .lot-view .lot-overview,.lot-view .panel { border:1px solid #888; border-radius:0; box-shadow:none; margin-bottom:3mm; }
+  .lot-identity,.lot-view .panel-heading { padding:2.5mm; min-height:0; }
+  .lot-identity { gap:5mm; }
+  .lot-title { padding-bottom:2mm; }
+  .lot-name h1 { font-size:18pt; }
+  .lot-photo { width:32mm; }
+  .lot-photo .photo-preview img { height:38mm; }
+  .lot-data .facts { grid-template-columns:repeat(4,minmax(0,1fr)); gap:2mm; padding:2mm 0 0; }
+  .lot-view .facts :is(dt,dd),.lot-stats span,.lot-stats strong,.lot-stats div:first-child span { font-size:8pt; color:#111; }
+  .lot-stats div { padding:2mm; background:white !important; }
+  .lot-view .panel-heading h2 { font-size:11pt; }
+  .lot-view .panel th:has(.record-actions) { white-space:normal; }
+  .lot-view .print-entry { font-size:7.5pt; padding:1.4mm; break-inside:avoid; overflow-wrap:anywhere; }
+  .lot-view table:not(.register-table):has(.record-actions) tr>*:last-child { display:none; }
+}
