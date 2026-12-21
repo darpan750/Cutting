@@ -22,7 +22,7 @@ A mobile-first lot register with a React frontend and a Supabase PostgreSQL back
 
 ## Using the register
 
-Open **New Cutting** to record one colour and several rolls in one transaction. Cutting No. is the permanent lot number. Enter original roll metres, P (number of parts in the cloth), metres previously used for samples, and any other use.
+Open **New Cutting** to record one colour and several rolls in one transaction. Cutting No. identifies the lot and stays reserved while the lot is active or archived. Enter original roll metres, P (number of parts in the cloth), metres previously used for samples, and any other use.
 
 Start typing **Repeat Lot No.** to see up to six matching active lots with their design photos. Numbers starting with your text appear first. Tap a lot or use the arrow keys and Enter to choose it. Escape closes the suggestions. Type more characters to narrow the list. Lots without a photo are still selectable.
 
@@ -66,7 +66,7 @@ Open a lot to see the design photo, piece counts, and consumption by bale. Tap t
 
 | Role | Access |
 | --- | --- |
-| Admin | Full register access. Closes, reopens, edits, archives and restores lots, manages members and settings, and sees the full audit history. |
+| Admin | Full register access. Closes, reopens, edits, archives, restores and permanently deletes archived lots, manages members and settings, and sees audit history. |
 | Staff | Creates lots and adds or edits entries on open lots. Can read closed lots and run reports. Cannot close, reopen, delete or restore records. |
 | Viewer | Can only search and view closed, unarchived lots and their design photos. No editing, history, reports or settings in the app. |
 
@@ -76,7 +76,14 @@ Every production mutation goes through a PostgreSQL transaction. The database lo
 
 Use **Settings → Rename or hide fields** to choose field names and hide optional fields. Blank custom names restore the original labels. Saved values stay in the database and reappear when you unhide a field. Use **Edit custom fields** to rename or deactivate fields you added.
 
-Use **Edit lot** or **Edit** beside an entry to update it. **Delete lot** archives the lot and retains its history and unique number. Admins can restore it from **Lots → Archived**. Entries can be deleted when their dependencies allow it, and the audit log keeps their previous values. Auth login and active register membership are both required to see production data.
+Use **Edit lot** or **Edit** beside an entry to update it. Entries can be deleted when their dependencies allow it, and the audit log keeps their previous values. Auth login and active register membership are both required to see production data.
+
+### Archive, restore or release a lot number
+
+1. An admin can open an active lot and choose **••• → Archive lot**. This removes the lot from active reports and keeps its records and number.
+2. Open **Cutting Book → Archived**, then open the lot. Choose **Restore lot** to recover it.
+3. To release the number instead, choose **Permanently delete**, type the exact lot number and confirm. This cannot be undone. The register removes the lot, photo, fabric, cutting and balance quantities, jobwork and associated history. The general audit log records who deleted a lot and when, without its number or contents. Other lots keep their own data, including historical repeat numbers.
+4. Open **New Cutting** to use the same number for a fresh lot.
 
 ## Checks
 

@@ -21,6 +21,9 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 9. [`supabase/migrations/202612210001_lay_measurements.sql`](supabase/migrations/202612210001_lay_measurements.sql)
 
 10. [`supabase/migrations/202612210002_bale_width.sql`](supabase/migrations/202612210002_bale_width.sql)
+11. [`supabase/migrations/202612220001_purge_archived_lot.sql`](supabase/migrations/202612220001_purge_archived_lot.sql)
+
+File 11 enables permanent deletion from the archive for admins. Applying the migration does not delete any records. It adds a shared starting revision for new lots so that stale forms cannot change a replacement lot. Deploy the migration before the interface. Test irreversible actions with disposable records in a separate database.
 
 Apply only migrations that have not yet run. Run file 10 before publishing the frontend to save each bale's individual width. Clients using file 9's single sheet width continue to work. No existing records are rewritten.
 

@@ -3,7 +3,7 @@ import { checked, client, rpc, useResource } from './api.js';
 import { LotEditor } from './editor.jsx';
 import { BalancePieces, Controls, Cutting, Fabric, LotOverview, customFacts, statusLabel } from './lot-view.jsx';
 import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, timeLabel, visibleFacts } from './model.js';
-import { DataTable, Empty, ErrorNotice, Facts, Field, Panel } from './ui.jsx';
+import { DataTable, Dialog, Empty, ErrorNotice, Facts, Field, Panel } from './ui.jsx';
 
 const lotHref = lot => `#/lots/${encodeURIComponent(lot)}/record`;
 
@@ -137,6 +137,46 @@ export function Audit({ lot, signal }) {
   </>}</Panel>;
 }
 
+function DeleteArchivedLot({ record, current, close, deleted }) {
+  const { lot, batches, cuts } = record;
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const stale = !current?.archived || current.revision !== lot.revision || error?.code === '40001' || error?.code === 'P0002';
+  const ready = !stale && !busy && confirmation === lot.lot_no;
+  const { pieces } = reconcile(batches,cuts);
+  async function submit(event) {
+    event.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const removed = await rpc('purge_archived_lot', { lot:lot.lot_no, expected:lot.revision, confirmation });
+      if (removed !== lot.lot_no) throw new Error('Deletion could not be confirmed. Refresh the archive before retrying.');
+      deleted(removed);
+    } catch (failure) {
+      setError(failure);
+      setBusy(false);
+    }
+  }
+  return <Dialog title="Permanently delete lot?" close={close} busy={busy}>
+    <form onSubmit={submit} className="purge-lot">
+      <div className="dialog-body">
+        <div><strong>Lot {lot.lot_no}</strong> · {dateLabel(lot.cutting_date)} · {number(pieces)} pcs</div>
+        <p>This removes the design photo, fabric rolls, cutting entries, balance pieces, jobwork and history for this lot. You can reuse the lot number immediately.</p>
+        <p className="negative">This cannot be undone.</p>
+        {stale ? <p role="alert" className="notice error">This lot changed or is no longer archived. Close this window and check the archive again.</p> : <ErrorNotice error={error}/>}
+        <Field label={'Type '+lot.lot_no+' to confirm'} required value={confirmation} change={setConfirmation}
+          autoComplete="off" spellCheck={false} maxLength={60} disabled={busy || stale}/>
+      </div>
+      <div className="dialog-footer">
+        <button type="button" className="button" onClick={close} disabled={busy}>Cancel</button>
+        <button type="submit" className="button danger" disabled={!ready}>{busy?'Deleting…':'Permanently delete'}</button>
+      </div>
+    </form>
+  </Dialog>;
+}
+
 export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const load = useCallback(() => rpc('lot_record',{ lot:lotNo }), [lotNo]);
   const { data:record, loading, error, refresh } = useResource(load,lotNo,signal);
@@ -148,7 +188,13 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const canWrite = !!lot && !lot.archived && (isAdmin || (role === 'staff' && !closed));
   const permissions = { canWrite,isAdmin,open };
   useEffect(() => { window.scrollTo(0,0); }, [lotNo]);
-  const activeEditor = editor && <LotEditor editor={editor.change} record={editor.record} currentRevision={lot?.revision ?? -1} locked={closed && !isAdmin}
+  const activeEditor = editor?.change.operation === 'purge'
+    ? isAdmin && <DeleteArchivedLot record={editor.record} current={lot} close={()=>setEditor(null)} deleted={number=>{
+        setEditor(null);
+        window.location.hash = '#/lots/archived';
+        onSaved('Lot '+number+' permanently deleted. You can now reuse this number.');
+      }}/>
+    : editor && <LotEditor editor={editor.change} record={editor.record} currentRevision={lot?.revision ?? -1} locked={closed && !isAdmin}
     settings={settings} isAdmin={isAdmin} baseRevision={editor.revision} close={() => setEditor(null)} saved={(key,message) => { setEditor(null); onSaved(message); }} />;
   if (!lot) return <><a className="button no-print" href="#/lots">All lots</a><ErrorNotice error={error} retry={refresh} />
     <Empty>{loading ? 'Loading lot…' : error ? 'The lot could not be refreshed.' : 'Lot unavailable.'}</Empty>{activeEditor}</>;

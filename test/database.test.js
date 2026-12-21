@@ -36,6 +36,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612200003_member_logins.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612210001_lay_measurements.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612210002_bale_width.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612220001_purge_archived_lot.sql',import.meta.url),'utf8'));
     assert.equal((await database.query('select revision from public.book_settings')).rows[0].revision,2);
     await database.query('insert into auth.users values ($1),($2),($3),($4)',[admin,staff,viewer,unassigned]);
     await database.query("insert into public.members(user_id,display_name,role) values ($1,'Admin','admin'),($2,'Staff','staff'),($3,'Viewer','viewer')",[admin,staff,viewer]);
@@ -282,6 +283,70 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.equal(await change('LOCK',reopened,'colour','create',{ name:'Red' }),reopened+1);
     await measured(reopened+1,58);
     assert.equal((await record('LOCK')).batches[0].width_inches,58);
+
+    await login(admin);
+    const purge = (revision,confirmation='LOCK') => database.query(
+      "select public.purge_archived_lot('LOCK',$1,$2) as removed",[revision,confirmation]);
+    const withWork = await change('LOCK',reopened+2,'jobwork','create',{
+      issued_on:'2026-12-22',work_type:'Stitching',worker:'Demo',bundle:'A',issued:10,
+      received:0,damaged:0,rate:0,signed_by:'',remarks:'',extra:{}
+    });
+    await assert.rejects(purge(withWork),{ code:'P0002' });
+    const archivedRev = await change('LOCK',withWork,'lot','delete',{});
+    await assert.rejects(saveDesign({...design,lot:'LOCK'}),{code:'23505'});
+    for (const user of [staff,viewer,unassigned]) {
+      await login(user);
+      await assert.rejects(purge(archivedRev),{code:'42501'});
+    }
+    await database.exec('reset role; set role anon');
+    await assert.rejects(purge(archivedRev),{code:'42501'});
+    await login(admin);
+    await assert.rejects(database.query("delete from public.lots where lot_no='LOCK'"),{code:'42501'});
+    await assert.rejects(purge(archivedRev,'OTHER'),{code:'22023'});
+    await assert.rejects(purge(archivedRev,null),{code:'22023'});
+    await assert.rejects(purge(withWork),{code:'40001'});
+    await assert.rejects(purge(null),{code:'40001'});
+    const prior = await record('LOCK');
+    const other = await record('EMPTY-1');
+    assert.equal(prior.jobwork.length,1);
+    assert.equal(await photo('LOCK',lockId),bytes);
+    const archiveTime = await signal();
+    // A late failure must roll back the child deletions, audit cleanup and signal.
+    await database.exec(`reset role;
+      create table public.extra_link (lot_no text references public.lots);
+      insert into public.extra_link values ('LOCK');
+      set role authenticated`);
+    await assert.rejects(purge(archivedRev),{code:'23503'});
+    assert.deepEqual(await record('LOCK'),prior);
+    assert.equal(await photo('LOCK',lockId),bytes);
+    assert.equal(await signal(),archiveTime);
+    await database.exec('reset role; drop table public.extra_link; set role authenticated');
+    assert.equal((await purge(archivedRev)).rows[0].removed,'LOCK');
+    assert.notEqual(await signal(),archiveTime);
+    assert.equal(await record('LOCK'),null);
+    assert.equal(await photo('LOCK',lockId),null);
+    await assert.rejects(purge(archivedRev),{code:'P0002'});
+    await assert.rejects(change('LOCK',archivedRev,'lot','restore',{}),{code:'P0002'});
+    for (const table of ['lots','cuts','cut_quantities','fabric_batches','fabric_colours','jobwork','lot_photos','audit_history']) {
+      assert.equal((await database.query(`select 1 from public.${table} where lot_no='LOCK'`)).rows.length,0,table);
+    }
+    const event = (await database.query("select * from public.audit_history where entity='lots' and action='DELETE'")).rows[0];
+    assert.deepEqual([event.actor_id,event.lot_no,event.before_data,event.after_data],[admin,null,null,null]);
+    assert.deepEqual(await record('EMPTY-1'),other);
+    await saveDesign({...sheet,lot:'lock'});
+    const replacement = await record('LOCK');
+    assert.equal(replacement.lot.archived,false);
+    assert.ok(replacement.lot.revision>archivedRev);
+    assert.equal(replacement.lot.design_photo_id,null);
+    assert.equal(replacement.jobwork.length,0);
+    assert.equal(replacement.cuts.length,sheet.cuts.length);
+    assert.notEqual(replacement.batches[0].id,prior.batches[0].id);
+    await assert.rejects(change('LOCK',withWork,'lot','update',{remarks:'old edit'}),{code:'40001'});
+    const again = await change('LOCK',replacement.lot.revision,'lot','delete',{});
+    await assert.rejects(purge(archivedRev),{code:'40001'});
+    await purge(again);
+    await details('LOCK',null,input);
+    assert.ok((await record('LOCK')).lot.revision>again);
 
     await database.exec('reset role');
     await database.query("select set_config('request.jwt.claim.sub','',false)");

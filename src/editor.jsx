@@ -79,7 +79,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
   const [rollEdits,setRollEdits] = useState({});
   const selectedRoll = entity==='cut' && !balanceOnly && operation==='create' && record.batches.find(b=>b.id===draft.batch_id);
   const dimensions = rollEdits[draft.batch_id] || {};
-  const action = { create:'Add', update:'Edit', delete:'Delete', restore:'Restore', close:'Close', reopen:'Reopen' }[operation];
+  const action = { create:'Add', update:'Edit', delete:entity==='lot'?'Archive':'Delete', restore:'Restore', close:'Close', reopen:'Reopen' }[operation];
   const statusChange = operation === 'close' || operation === 'reopen';
   const confirmOnly = statusChange || operation === 'delete' || operation === 'restore';
   const stale = conflict || (baseRevision != null && currentRevision !== baseRevision);
@@ -158,7 +158,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
         {statusChange ? <p><strong>{action} lot {row.lot_no}?</strong> {operation === 'close'
           ? 'Staff will lose edit access and viewers will be able to see this lot. Admins can still edit it.'
           : 'Staff will be able to make changes again and viewers will lose access to this lot.'}</p> :
-          confirmOnly ? <p>{entity === 'lot' ? operation === 'restore' ? 'Restore this lot to the active register and production reports?' : 'Delete this lot from the active register and reports? An admin can recover it from Lots → Archived.' : 'Delete this entry from the lot? The previous values will remain in the audit history.'}</p> : <fieldset disabled={busy || locked}>
+          confirmOnly ? <p>{entity === 'lot' ? operation === 'restore' ? 'Restore this lot to the active register and production reports?' : 'Move this lot to Archived and remove it from production reports? Its number stays reserved. An admin can restore it or permanently delete it from the archive.' : 'Delete this entry from the lot? The previous values will remain in the audit history.'}</p> : <fieldset disabled={busy || locked}>
           <div className="form-grid">
             {entity === 'lot' && <DesignFields {...{ draft,settings,working,setWorking }}
               update={changes => setDraft(current => editDraft(current,changes))}/>}

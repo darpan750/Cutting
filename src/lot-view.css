@@ -36,6 +36,10 @@
 .lot-more a,.lot-more button { display:block; padding:.72rem; border:0; background:white; border-radius:.3rem; color:var(--navy); text-align:left; width:100%; text-decoration:none; font-weight:600; font-size:.94rem; }
 .lot-more a:hover,.lot-more button:hover { background:#eef5f7; }
 .lot-more .remove { color:var(--danger); }
+dialog:has(.purge-lot) { max-width:30rem; }
+.purge-lot .dialog-body { display:grid; gap:.85rem; overflow-wrap:anywhere; line-height:1.5; }
+.purge-lot .dialog-footer { flex-wrap:wrap; }
+.purge-lot .notice { margin:0; }
 .lot-data .facts { grid-template-columns:repeat(auto-fill,minmax(min(9rem,100%),1fr)); gap:1rem; border-top:1px solid #e2eaf1; padding:1rem 0 0; }
 .lot-data .facts dt,.lot-stats span { font-size:.82rem; color:#556b80; font-weight:550; }
 .lot-data .facts dd { color:var(--navy); font-size:1.04rem; margin-top:.2rem; }

@@ -58,7 +58,7 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
   const metrics = [['Total pieces',number(summary.pieces)],['Regular',number(summary.mainPieces)],['Balance pcs',number(summary.balancePieces)],
     ['Fabric inward',metres(summary.inward)],['Total used',metres(summary.used)],['Net difference',metres(summary.remaining)]];
   return <>
-    <div className="lot-bar no-print"><a href="#/lots"><Icon name="back"/>Cutting Book</a>
+    <div className="lot-bar no-print"><a href={lot.archived?'#/lots/archived':'#/lots'}><Icon name="back"/>{lot.archived?'Archived lots':'Cutting Book'}</a>
       <span>Updated {timeLabel(lot.updated_at)}</span></div>
     <section className="lot-overview">
       <div className="lot-identity">
@@ -71,6 +71,10 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
               <p>{dateLabel(lot.cutting_date)} · {record.batches.length} {record.batches.length===1?'roll':'rolls'} · {record.cuts.length} {record.cuts.length===1?'entry':'entries'}</p></div>
             {role !== 'viewer' && <div className="actions no-print">
               {canWrite && <button type="button" className="button" onClick={edit}><Icon name="edit"/>Edit lot</button>}
+              {isAdmin && lot.archived && <>
+                <button type="button" className="button primary" onClick={()=>open({entity:'lot',row:lot,operation:'restore'})}>Restore lot</button>
+                <button type="button" className="button delete" onClick={()=>open({entity:'lot',row:lot,operation:'purge'})}><Icon name="delete"/>Permanently delete</button>
+              </>}
               {isAdmin && !lot.archived && <button type="button" className="button primary" onClick={()=>open({entity:'lot',row:lot,operation:closed?'reopen':'close'})}>{closed?'Reopen lot':'Close lot'}</button>}
               <details className="lot-more" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;}}
                 onKeyDown={e=>{ if(e.key==='Escape') e.currentTarget.open=false; }}>
@@ -78,8 +82,7 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
                 <div onClick={e=>{e.currentTarget.parentElement.open=false;}}>
                   <button type="button" onClick={()=>window.print()}>Print lot</button>
                   <a href={'#/reports/'+encodeURIComponent(lot.lot_no)}>Lot report</a>
-                  {isAdmin && <button type="button" className={lot.archived?'':'remove'} onClick={()=>open({entity:'lot',row:lot,operation:lot.archived?'restore':'delete'})}>
-                    {lot.archived?'Restore lot':'Delete lot'}</button>}
+                  {isAdmin && !lot.archived && <button type="button" className="remove" onClick={()=>open({entity:'lot',row:lot,operation:'delete'})}>Archive lot</button>}
                 </div>
               </details>
             </div>}
