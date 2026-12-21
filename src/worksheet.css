@@ -73,6 +73,11 @@
 .facts .photo-preview img { width:112px; height:112px; }
 .design-image { display:block; width:100%; max-height:72dvh; object-fit:contain; background:#132c45; }
 .sheet-fields:has(.design-fields) { row-gap:12px; }
+.lay-field { min-width:0; }
+@media screen and (min-width:1101px) { .lay-field { grid-column:span 2; } }
+.balance-hint { color:var(--muted); margin:0 0 .65rem; font-size:.94rem; }
+.worksheet .balance-matrix.size-grid td:nth-last-child(2) input { min-width:14rem; text-align:left; padding-inline:.45rem; }
+.worksheet .balance-matrix.size-grid td:nth-last-child(3) input { min-width:6rem; }
 @media screen and (max-width:740px) {
   .design-fields { grid-template-columns:minmax(0,1fr); }
   .repeat-menu { width:100%; max-width:none; }
@@ -123,7 +128,6 @@
   .worksheet tbody td:last-child { padding:0; width:39px; }
   .worksheet td input, .worksheet td select { min-width:65px; height:29px; padding-block:2px; font-size:inherit; border-radius:5px; }
   .worksheet td select { min-width:112px; }
-  .worksheet .balance-grid td:nth-child(5) { width:35%; min-width:250px; }
   .worksheet .size-grid td { padding:1px 3px; }
   .worksheet .size-grid tbody :is(input,select) { text-align:center; background-color:transparent; border-color:transparent; font-weight:500; padding-inline:2px; min-width:54px; }
   .worksheet .size-grid td select { text-align:left; min-width:105px; padding-right:24px; }
@@ -202,23 +206,20 @@
   .sheet-actions .button { padding-inline:5px; font-size:clamp(.76rem,3.55vw,1rem); flex:auto; }
   .sheet-actions svg { display:none; }
   .sheet-card { padding-inline:9px; }
-  .worksheet :is(.balance-grid,.roll-grid), .worksheet :is(.balance-grid,.roll-grid) tbody, .worksheet :is(.balance-grid,.roll-grid) tfoot { display:block; }
-  .worksheet :is(.balance-grid,.roll-grid) thead { display:none; }
-  .worksheet :is(.balance-grid,.roll-grid) tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:8px; position:relative; }
-  .worksheet :is(.balance-grid,.roll-grid) tbody tr { padding-top:12px; border-bottom:1px solid var(--line); }
-  .worksheet :is(.balance-grid,.roll-grid) tbody td { border:0; padding:0; text-align:left; }
-  .worksheet :is(.balance-grid,.roll-grid) tbody td::before { content:attr(data-label); font-size:.82rem; font-weight:650; display:block; margin-bottom:4px; }
-  .worksheet .balance-grid tbody td:nth-child(5) { grid-column:1/-1; min-width:0; width:100%; }
-  .worksheet :is(.balance-grid,.roll-grid) tbody td:last-child { position:absolute; top:1px; right:0; }
-  .worksheet :is(.balance-grid,.roll-grid) tfoot tr { background:var(--aqua); grid-template-columns:auto 1fr 1fr; gap:4px; }
-  .worksheet :is(.balance-grid,.roll-grid) tfoot :is(td,th) { padding:0; border:0; font-size:.85rem; }
-  .worksheet .balance-grid tfoot td:last-child { display:none; }
+  .worksheet .roll-grid, .worksheet .roll-grid tbody, .worksheet .roll-grid tfoot { display:block; }
+  .worksheet .roll-grid thead { display:none; }
+  .worksheet .roll-grid tr { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:8px; position:relative; }
+  .worksheet .roll-grid tbody tr { padding-top:12px; border-bottom:1px solid var(--line); }
+  .worksheet .roll-grid tbody td { border:0; padding:0; text-align:left; }
+  .worksheet .roll-grid tbody td::before { content:attr(data-label); font-size:.82rem; font-weight:650; display:block; margin-bottom:4px; }
+  .worksheet .roll-grid tbody td:last-child { position:absolute; top:1px; right:0; }
+  .worksheet .roll-grid tfoot tr { background:var(--aqua); grid-template-columns:auto 1fr 1fr; gap:4px; }
+  .worksheet .roll-grid tfoot :is(td,th) { padding:0; border:0; font-size:.85rem; }
   .worksheet .roll-grid tfoot tr { grid-template-columns:1fr 1fr; }
   .worksheet .roll-grid tbody td:first-child { grid-column:1/-1; color:#006b62; font-weight:700; }
   .worksheet .roll-grid tbody td:first-child::before { display:inline; font-size:inherit; }
   .worksheet .roll-grid tbody td:nth-last-child(2) { font-weight:650; line-height:1.6; }
   .worksheet .roll-grid tbody td:nth-last-child(2)::before { line-height:1.2; }
-  .worksheet .balance-grid td select { min-width:0; }
   .bale-head { display:none; }
   .bale-line { grid-template-columns:minmax(0,1fr) auto; gap:2px 6px; }
   .bale-line > :nth-child(2) { grid-column:1/-1; grid-row:2; text-align:left; font-size:.86rem; }

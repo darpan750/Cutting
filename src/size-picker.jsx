@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Dialog, ErrorNotice, Field } from './ui.jsx';
 import { includeSizes } from './worksheet.js';
 
-export function SizePicker({ catalogue, selected, inUse, isAdmin, close, apply, addingToBook = false }) {
+export function SizePicker({ catalogue, selected, inUse, isAdmin, close, apply, addingToBook = false, balance = false }) {
   const [sizes, setSizes] = useState(selected);
   const [input, setInput] = useState('');
   const [error, setError] = useState(null);
@@ -20,19 +20,19 @@ export function SizePicker({ catalogue, selected, inUse, isAdmin, close, apply, 
     setBusy(true);
     try {
       const next = input.trim() ? add(input) : sizes;
-      if (!next.length) throw new Error('Select at least one size.');
+      if (!balance && !next.length) throw new Error('Select at least one size.');
       await apply(next);
       close();
     } catch (failure) { setError(failure); }
     finally { setBusy(false); }
   }
 
-  return <Dialog title={addingToBook ? 'Add size' : 'Choose sizes'} close={close} busy={busy}>
+  return <Dialog title={balance ? 'Choose balance sizes' : addingToBook ? 'Add size' : 'Choose sizes'} close={close} busy={busy}>
     <form onSubmit={submit}>
       <div className="dialog-body size-picker">
         <ErrorNotice error={error}/>
         {!addingToBook && <>
-          <div className="section-line"><h3>Columns for this cutting</h3>
+          <div className="section-line"><h3>{balance ? 'Balance columns' : 'Columns for this cutting'}</h3>
             <button type="button" className="button small" onClick={() => {
               try {
                 const next = input.trim() ? add(input) : sizes;
@@ -51,7 +51,7 @@ export function SizePicker({ catalogue, selected, inUse, isAdmin, close, apply, 
             <button type="button" disabled={inUse(size)} title={inUse(size) ? 'Clear the quantities for this size first' : 'Remove column'}
               aria-label={'Remove size ' + size} onClick={() => setSizes(sizes.filter(s => s !== size))}>×</button>
           </div>)}</div>
-          <p className="muted">Move a size left with ‹. Clear regular quantities before removing a column. Balance pieces can still use any active catalogue size.</p>
+          <p className="muted">{balance ? 'Choose just the sizes you need for balance pieces. Clear a column before removing it.' : 'Move a size left with ‹. Clear regular quantities before removing a column. Balance pieces can still use any active catalogue size.'}</p>
           {available.length > 0 && <div className="actions">{available.map(s => <button className="button small" type="button"
             key={s.id} onClick={() => setSizes([...sizes,s.label])}>+ {s.label}</button>)}</div>}
         </>}

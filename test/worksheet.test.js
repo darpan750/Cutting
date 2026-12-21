@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRepeat, changeReference, editDraft, repeatDetails } from '../src/repeat.js';
-import { balanceSizes } from '../src/worksheet.js';
+import { balanceSizes, upgradeDraft } from '../src/worksheet.js';
 import { addRoll, blankSheet, includeSizes, lotSizes, measure, newBalance, newRoll, newRow, removeRoll, setParts, sheetPayload } from '../src/worksheet.js';
 
 const sizes = ['24','26','28','30','32','34','36','38','40'];
@@ -66,6 +66,39 @@ function reference() {
     rolls:[a,b],rows:[row(a,9),row(a,5),row(b,17)],
     balances:[{ ...newBalance(a.id), size:'24',pieces:'10',metres:'7',details:'Offcut bundle' }] };
 }
+
+test('empty balance columns, legacy draft conversion, custom balance columns and totals',()=>{
+  assert.deepEqual(blankSheet(settings).balance_sizes,[]);
+  const old = reference();
+  delete old.balances[0].counts;
+  const sheet = upgradeDraft(old);
+  assert.deepEqual(sheet.balance_sizes,['24']);
+  assert.equal(sheet.balances[0].counts['24'],'10');
+  sheet.balance_sizes.push('XL','42');
+  Object.assign(sheet.balances[0].counts,{XL:'2',42:'5'});
+  sheet.balances.push({...newBalance(sheet.rolls[1].id),counts:{XL:1},metres:'1'});
+  const data = measure(sheet);
+  assert.deepEqual(data.balanceBySize,[10,3,5]);
+  assert.equal(data.balancePieces,18);
+  assert.equal(data.balance,8);
+  assert.equal(data.main,226.3);
+  const payload=sheetPayload(sheet,settings,true);
+  assert.equal(payload.cuts.at(-2).quantities.length,3);
+  assert.equal(payload.cuts.at(-2).balance_used,7);
+  assert.equal(payload.cuts.at(-1).balance_used,1);
+  assert.throws(()=>sheetPayload(sheet,settings,false),/admin/);
+  sheet.balances[0].counts.XL='1.2';
+  assert.throws(()=>sheetPayload(sheet,settings,true),/whole numbers/);
+});
+
+test('layer measurements validate precision, ranges, explicit zero and blank values',()=>{
+  const sheet=reference();
+  assert.equal(sheetPayload(sheet,settings,true).width_inches,undefined);
+  Object.assign(sheet,{width_inches:'60.5',shrink_width:'0',shrink_length:'5.25'});
+  assert.equal(sheetPayload(sheet,settings,true).shrink_width,0);
+  for (const patch of [{width_inches:'0'},{shrink_width:'100.1'},{shrink_length:'3.555'},{shrink_length:'-2'}])
+    assert.throws(()=>sheetPayload({...sheet,...patch},settings,true),/must be between/);
+});
 
 test('reference sheet reconciles samples, regular and balance pieces once, across repeated bales', () => {
   const sheet = reference();

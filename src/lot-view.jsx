@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SavedPhoto } from './design.jsx';
-import { lotSizes } from './worksheet.js';
+import { lotSizes, measurements } from './worksheet.js';
 import { dateLabel, fieldLabel, fieldVisible, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
 import { DataTable, Dialog, Empty, FabricDifference, Facts, Panel, metres } from './ui.jsx';
 
@@ -36,13 +36,20 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
   const { canWrite,isAdmin,open } = permissions;
   const closed = lot.status === 'complete';
   const markers = [...new Set(cuts.map(c => c.marker_metres).filter(Boolean))];
+  const dimensions = measurements.filter(([key])=>fieldVisible(settings,'batch',key)).map(([key,label,unit])=>{
+    const rows = record.batches.filter(b=>b[key]!=null);
+    const format = value => number(value)+(unit==='%'?'%':' in');
+    const common = rows.length===record.batches.length && new Set(rows.map(b=>b[key])).size===1;
+    return [fieldLabel(settings,'batch',key,label),common ? format(rows[0][key]) :
+      rows.map(b=>b.batch_no+' · '+format(b[key])).join('\n')];
+  });
   const edit = () => open({ entity:'lot',row:lot });
   const facts = [
     ...visibleFacts(settings,'lot',[['sort_no','Sort no.',lot.sort_no],['fit','Fit',lot.fit],['style_no','Style',lot.style_no]]),
     [fieldLabel(settings,'colour','name','Colour'),colours.map(c=>c.name).join(', ')],
     ['Repeat lot',lot.repeat_lot_no],
     ...(fieldVisible(settings,'cut','marker_metres') && markers.length ? [[fieldLabel(settings,'cut','marker_metres','Lay length'),markers.map(number).join(' / ')+' m']] : []),
-    ['Lay multiplier','× '+lot.lay_multiplier],
+    ...dimensions,['Lay multiplier','× '+lot.lay_multiplier],
     ...visibleFacts(settings,'lot',[['register_no','Register no.',lot.register_no],['order_no','Order / soft no.',lot.order_no],
       ['item','Item',lot.item],['party','Party',lot.party],['cutting_master','Cutting master',lot.cutting_master]]),
     ...customFacts(settings,'lot',lot)
@@ -104,7 +111,7 @@ export function Fabric({ record, settings, permissions, summary }) {
     ...visibleFacts(settings,'batch',[
       ['barcode','Barcode',batch.barcode],['roll_count','Rolls',batch.roll_count],['supplier','Mill / supplier',batch.supplier],
       ['bill_no','Challan / bill',batch.bill_no],['received_on','Inward date',batch.received_on && dateLabel(batch.received_on)],['fabric','Fabric quality',batch.fabric],
-      ['width_inches','Width',batch.width_inches != null ? number(batch.width_inches)+' in' : null],
+      ['width_inches','Layer width',batch.width_inches != null ? number(batch.width_inches)+' in' : null],
       ['shrink_length','Length shrinkage',batch.shrink_length != null ? number(batch.shrink_length)+'%' : null],
       ['shrink_width','Width shrinkage',batch.shrink_width != null ? number(batch.shrink_width)+'%' : null],
       ['remarks','Remarks',batch.remarks],
@@ -212,24 +219,28 @@ export function Cutting({ record,settings,permissions,summary }) {
 
 export function BalancePieces({ record,settings,permissions,summary }) {
   const { canWrite,open } = permissions;
-  const labels = new Map(settings.sizes.map(s=>[s.id,s.label]));
   const entries = record.cuts.filter(c=>c.balance_used>0 || c.quantities.some(q=>q.balance_pieces>0));
+  const totals = new Map();
+  for (const cut of entries) for (const q of cut.quantities) {
+    if (q.balance_pieces>0) totals.set(q.size_id,(totals.get(q.size_id)||0)+Number(q.balance_pieces));
+  }
+  const columns = lotSizes(settings.sizes,record.lot.sheet_size_ids,totals).filter(s=>totals.has(s.id));
   if (!canWrite && !entries.length) return null;
   return <Panel title="Balance pieces" actions={canWrite &&
     <button type="button" className="button small secondary" disabled={!record.batches.length} onClick={()=>open({entity:'cut',balanceOnly:true})}><Icon name="add"/>Add balance</button>}>
     {!entries.length ? <Empty>No balance pieces recorded.</Empty> :
-      <DataTable label="Balance piece details" className="balance-book" headings={['Bale / colour','Cut date','Size × pieces','Details','Fabric m','Pieces',...(canWrite?['Actions']:[])]}>
+      <DataTable label="Balance piece details" className="balance-book size-book" headings={['Bale / colour',...columns.map(s=>s.label),'Pieces','Fabric m','Details',...(canWrite?['Actions']:[])]}>
         <tbody>{entries.map(cut=>{
           const quantities = cut.quantities.filter(q=>q.balance_pieces>0);
           return <tr key={cut.id}>
-            <th scope="row">{cutLabel(record,cut)}<CutInfo {...{cut,settings}}/></th>
-            <td>{dateLabel(cut.cut_on)}</td><td>{quantities.map(q=>labels.get(q.size_id)+' × '+number(q.balance_pieces)).join(', ')||'—'}</td>
-            <td className="balance-details">{cut.remarks||'—'}</td><td>{number(cut.balance_used)}</td>
+            <th scope="row">{cutLabel(record,cut)}<CutInfo {...{cut,settings}}/><small className="cell-note">{dateLabel(cut.cut_on)}</small></th>
+            {columns.map(size=><td key={size.id}>{quantities.find(q=>q.size_id===size.id)?.balance_pieces ?? '—'}</td>)}
             <td>{number(quantities.reduce((n,q)=>n+Number(q.balance_pieces),0))}</td>
+            <td>{number(cut.balance_used)}</td><td className="balance-details">{cut.remarks||'—'}</td>
             {canWrite && <td><Controls entity="cut" row={cut} {...permissions}/></td>}
           </tr>;
         })}</tbody>
-        <tfoot><tr><th colSpan={4}>Total balance</th><td>{number(summary.balance)}</td><td>{number(summary.balancePieces)}</td>{canWrite && <td/>}</tr></tfoot>
+        <tfoot><tr><th>Total balance</th>{columns.map(s=><td key={s.id}>{number(totals.get(s.id))}</td>)}<td>{number(summary.balancePieces)}</td><td>{number(summary.balance)}</td><td/>{canWrite && <td/>}</tr></tfoot>
       </DataTable>}
   </Panel>;
 }

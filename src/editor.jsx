@@ -5,7 +5,7 @@ import { DataTable, Dialog, ErrorNotice, Field } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
 import { editDraft } from './repeat.js';
-import { designPayload } from './worksheet.js';
+import { designPayload, measurements } from './worksheet.js';
 
 export const entityName = { lot: 'Lot', colour: 'Colour', batch: 'Fabric batch', cut: 'Cutting entry', jobwork: 'Jobwork entry' };
 
@@ -21,7 +21,7 @@ const percent = { ...decimal, step:'0.01', max:100 };
 const batchFields = [
   ['batch_no','Fabric batch number',{ required:true, maxLength:120 }], ['barcode','Barcode'], ['supplier','Mill / fabric supplier'],
   ['bill_no','Challan / bill number'], ['fabric','Fabric quality / details'], ['received_on','Inward date',{ type:'date' }],
-  ['width_inches','Width (in)',{ ...decimal, step:'0.01', max:9999 }], ['roll_count','Roll count',{ ...integer, max:1000000 }],
+  ['width_inches','Layer width (in)',{ ...decimal, step:'0.01', max:9999 }], ['roll_count','Roll count',{ ...integer, max:1000000 }],
   ['shrink_length','Length shrinkage (%)',percent], ['shrink_width','Width shrinkage (%)',percent],
   ['metres','Inward metres',{ ...decimal, required:true }], ['remarks','Batch remarks',{ type:'textarea' }],
 ];
@@ -76,11 +76,16 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
   const [updatedBook,setUpdatedBook] = useState(null);
   const book = updatedBook?.revision > settings.revision ? updatedBook : settings;
   const balanceOnly = editor.balanceOnly;
+  const [rollEdits,setRollEdits] = useState({});
+  const selectedRoll = entity==='cut' && !balanceOnly && operation==='create' && record.batches.find(b=>b.id===draft.batch_id);
+  const dimensions = rollEdits[draft.batch_id] || {};
   const action = { create:'Add', update:'Edit', delete:'Delete', restore:'Restore', close:'Close', reopen:'Reopen' }[operation];
   const statusChange = operation === 'close' || operation === 'reopen';
   const confirmOnly = statusChange || operation === 'delete' || operation === 'restore';
   const stale = conflict || (baseRevision != null && currentRevision !== baseRevision);
   const sizes = book.sizes.filter(size => size.active || draft.quantities?.[size.id]);
+  const [balanceLabels,setBalanceLabels] = useState(()=>sizes.filter(s=>draft.quantities?.[s.id]?.balance_pieces>0).map(s=>s.label));
+  const balanceColumns = balanceLabels.map(label=>sizes.find(s=>s.label===label)).filter(Boolean);
   const fields = entryFields[entity];
   const isVisible = key => fieldVisible(settings,entity,key);
   const labelFor = (key,label) => fieldLabel(settings,entity,key,label);
@@ -133,6 +138,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
         Object.assign(payload,designPayload(draft,lot));
         await rpc('save_lot_details',{ lot,expected:baseRevision ?? null,payload });
       } else if (rollExtras && operation === 'update') await rpc('edit_roll',{ lot,expected:baseRevision,payload });
+      else if (selectedRoll && Object.keys(dimensions).length) await rpc('add_measured_cut',{ lot,expected:baseRevision,payload,dimensions });
       else await rpc('change_lot', { lot, expected:baseRevision ?? null, entity, operation, payload });
       saved(lot, `${entityName[entity]} ${confirmOnly ? operation === 'restore' ? 'restored' : entity === 'lot' ? 'archived' : 'deleted' : 'saved'}.`);
     } catch (failure) {
@@ -167,6 +173,10 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
                 ['actual','Enter actual quantities'], ['ratio','Calculate main pieces from ratio and layers'],
               ]} />}
             </>}
+            {selectedRoll && measurements.map(([key,name,unit,min,max])=>fieldVisible(book,'batch',key) &&
+              <Field key={key} label={fieldLabel(book,'batch',key,name+' ('+unit+')')} {...decimal} min={min} max={max} step={0.01}
+                value={Object.hasOwn(dimensions,key) ? dimensions[key] : selectedRoll[key]}
+                change={value=>setRollEdits({ ...rollEdits,[draft.batch_id]:{ ...dimensions,[key]:value===''?null:value } })}/>)}
             {fields.filter(([key]) => (isVisible(key) || (balanceOnly && key === 'remarks')) && (!balanceOnly || ['cut_on','balance_used','remarks'].includes(key))).map(([key,label,attributes]) => <Field key={key} label={balanceOnly && key === 'remarks' ? 'Balance details' : labelFor(key,label)} maxLength={key === 'remarks' ? 4000 : 250}
               {...attributes} {...(key === 'layers' && draft.method === 'ratio' ? { required:true, min:1 } : {})}
               value={draft[key]} change={value => setValue(key,value)} readOnly={key === 'lot_no' && !!row} />)}
@@ -178,17 +188,21 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
           </div>
           {entity === 'cut' && <div className="quantity-entry">
             <div className="section-line"><h3>{labelFor('size_quantities','Size quantities')}</h3><strong>{number(total)} pieces</strong>
-              {isAdmin && <button className="button small" type="button" onClick={() => setAddingSize(true)}>＋ Add Size</button>}</div>
+              {isAdmin && !balanceOnly && <button className="button small" type="button" onClick={() => setAddingSize('regular')}>＋ Add Size</button>}</div>
             {isVisible('marker_metres') && Number(draft.marker_metres) > 0 && Number(draft.layers) > 0 && <button type="button" className="button small" onClick={() =>
               setValue('main_used',roundMetres(Number(draft.marker_metres) * Number(draft.layers)))}>Use marker × layers for main metres</button>}
             {(!balanceOnly ? [draft.method === 'ratio' ? 'ratio' : 'pieces','balance_pieces'] : ['balance_pieces']).map(key => {
               const label = labelFor(key,{ ratio:'Ratio',pieces:'Main pieces',balance_pieces:'Balance pieces' }[key]);
-              return <DataTable key={key} label={label} headings={[label,...sizes.map(s => s.label + (s.active ? '' : ' (inactive)')),'Total pcs']} className="quantity-inputs">
-                <tbody><tr><th scope="row">Size</th>{sizes.map(size => <td key={size.id}>
+              const columns = key==='balance_pieces' ? balanceColumns : sizes;
+              return <div key={key}>
+                {key==='balance_pieces' && <div className="section-line"><strong>{label}</strong>
+                  <button className="button small" type="button" onClick={()=>setAddingSize('balance')}>＋ Add balance size</button></div>}
+                {columns.length>0 && <DataTable label={label} headings={[label,...columns.map(s => s.label + (s.active ? '' : ' (inactive)')),'Total pcs']} className="quantity-inputs">
+                <tbody><tr><th scope="row">Size</th>{columns.map(size => <td key={size.id}>
                   <input aria-label={size.label + ' ' + label} {...integer} max={key === 'ratio' ? 1000 : integer.max}
                     value={draft.quantities?.[size.id]?.[key] ?? ''} onChange={event => setQuantity(size.id,key,event.target.value)}/>
                 </td>)}<td>{number(key === 'balance_pieces' ? balances : total - balances)}</td></tr></tbody>
-              </DataTable>;
+              </DataTable>}</div>;
             })}
           </div>}
         </fieldset>}
@@ -198,7 +212,20 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
           {busy ? 'Saving…' : statusChange ? action + ' lot' : confirmOnly ? action : 'Save record'}
         </button></div>
     </form>
-    {addingSize && <SizePicker catalogue={book.sizes} selected={[]} isAdmin={isAdmin} addingToBook close={() => setAddingSize(false)}
+    {addingSize==='balance' && !locked && <SizePicker balance catalogue={book.sizes} selected={balanceLabels} isAdmin={isAdmin}
+      inUse={label=>!!Number(draft.quantities?.[sizes.find(s=>s.label===label)?.id]?.balance_pieces)}
+      close={()=>setAddingSize(false)} apply={async labels=>{
+        let current=book;
+        for (const label of labels) {
+          if (current.sizes.some(s=>s.label===label)) continue;
+          const position=Math.min(9999,Math.max(0,...current.sizes.map(s=>s.position))+10);
+          await rpc('change_settings',{ expected:current.revision,action:'size',payload:{ label,position } });
+          current=await rpc('register_settings');
+          setUpdatedBook(current);
+        }
+        setBalanceLabels(labels);
+      }}/>}
+    {addingSize==='regular' && <SizePicker catalogue={book.sizes} selected={[]} isAdmin={isAdmin} addingToBook close={() => setAddingSize(false)}
       apply={async labels => {
         if (labels.length !== 1) throw new Error('Add one size at a time.');
         const position = Math.min(9999,Math.max(0,...book.sizes.map(s => s.position)) + 10);

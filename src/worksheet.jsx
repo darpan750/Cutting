@@ -5,7 +5,7 @@ import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } 
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
 import { editDraft } from './repeat.js';
-import { addRoll, balanceSizes, blankSheet, maxParts, measure, newBalance, newRow, removeRoll, setParts, sheetPayload } from './worksheet.js';
+import { addRoll, blankSheet, maxParts, measure, measurements, newBalance, newRow, removeRoll, setParts, sheetPayload, upgradeDraft } from './worksheet.js';
 
 const decimal = { type:'number', inputMode:'decimal', min:0, step:0.001, max:100000000 };
 const integer = { ...decimal, inputMode:'numeric', step:1 };
@@ -40,16 +40,16 @@ function Remove({ label, click, disabled }) {
   </button>;
 }
 
-function FillSizes({ sheet, close, apply }) {
+function FillSizes({ sheet, close, apply, balance = false }) {
   const [row, setRow] = useState(sheet.rows[0].id);
   const [value, setValue] = useState('');
   return <Dialog title="Fill All Sizes" close={close}>
     <form onSubmit={e => { e.preventDefault(); apply(row,value); close(); }}>
       <div className="dialog-body form-grid">
-        <Field label="Cutting row" value={row} change={setRow} options={sheet.rows.map((r,i) =>
+        <Field label={balance ? 'Balance row' : 'Cutting row'} value={row} change={setRow} options={sheet.rows.map((r,i) =>
           [r.id, 'Row ' + (i+1) + ' · ' + (sheet.rolls.find(b => b.id === r.roll)?.bale || 'Unnumbered bale')])}/>
         <Field label="Pieces per size" {...integer} required value={value} change={setValue}/>
-        <p className="muted">Replaces all {sheet.sizes.length} regular quantities on this row. Balance pieces stay unchanged.</p>
+        <p className="muted">Replaces all {sheet.sizes.length} {balance ? 'balance' : 'regular'} quantities on this row.</p>
       </div>
       <div className="dialog-footer"><button className="button" type="button" onClick={close}>Cancel</button>
         <button className="button primary">Fill row</button></div>
@@ -105,6 +105,7 @@ function PrintSheet({ sheet, data }) {
     {sheet.repeat_lot_no && <p>Repeat Lot No. {sheet.repeat_lot_no}</p>}
     {sheet.design_photo && <img className="print-design" src={'data:image/jpeg;base64,' + sheet.design_photo} alt="Design photo"/>}
     <p>{[sheet.cutting_date,sheet.sort_no && 'Sort ' + sheet.sort_no,sheet.colour,sheet.fit,sheet.lay && 'Lay ' + m(sheet.lay)].filter(Boolean).join(' · ')}</p>
+    <p>{measurements.filter(([key])=>sheet[key] !== '' && sheet[key] != null).map(([key,label,unit])=>label+' '+sheet[key]+' '+unit).join(' · ')}</p>
     <h2>Fabric difference by bale</h2>
     <DataTable label="Print rolls" headings={['Bale No.','Parts','Inward','Main cutting','Sample','Balance cutting','Other','Total used','Difference']}>
       <tbody>{data.rolls.map((r,i) => <tr key={r.id}><th>{baleLabel(r,i)}</th><td>{r.p}</td>
@@ -119,7 +120,7 @@ function PrintSheet({ sheet, data }) {
     {data.regular.map(row => <p key={row.id}><b>Bale {bale(row.roll)}</b> · {sheet.sizes.map(s =>
       s + ' × ' + (Object.hasOwn(row.counts,s) && row.counts[s] || 0)).join(' / ')} · {qty(row.total)} · {number(row.layers)} layers · {m(row.main)}</p>)}
     <h2>Balance Pieces</h2>
-    {data.balances.map(b => <p key={b.id}><b>Bale {bale(b.roll)}</b> · Size {b.size} · {qty(b.pieces)} · {m(b.metres)} · {b.details}</p>)}
+    {data.balances.map(b => <p key={b.id}><b>Bale {bale(b.roll)}</b> · {sheet.balance_sizes.filter(s => Number(b.counts[s])>0).map(s => s+' × '+b.counts[s]).join(', ')} · {qty(b.total)} · {m(b.metres)} · {b.details}</p>)}
     <p>{qty(data.balancePieces)} · {m(data.balance)}</p>
     <p>Consumption {m(data.main)} main + {m(data.sample)} sample + {m(data.balance)} balance + {m(data.other)} other = {m(data.consumed)}</p>
     <p>Average {data.average?.toFixed(3) ?? '—'} m/pc</p>
@@ -133,7 +134,7 @@ function readDraft(key,settings) {
     if (raw) {
       const sheet = JSON.parse(raw);
       if (!sheet.rolls?.length || !sheet.rows?.length || !Array.isArray(sheet.balances) || !Array.isArray(sheet.sizes)) throw new Error();
-      return { sheet, saved:true };
+      return { sheet:upgradeDraft(sheet), saved:true };
     }
   } catch { return { sheet:blankSheet(settings), error:new Error('The saved draft could not be read on this device.') }; }
   return { sheet:blankSheet(settings) };
@@ -155,9 +156,8 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   const close = () => setModal('');
   const update = changes => { setSheet(prev => editDraft(prev,changes)); setError(null); setMessage(''); };
   const change = (list,id,patch) => update({ [list]:sheet[list].map(r => r.id === id ? { ...r,...patch } : r) });
-  const balanceOptions = balanceSizes(sheet.sizes,settings.sizes);
-  const used = size => sheet.rows.some(r => Object.hasOwn(r.counts,size) && Number(r.counts[size])) ||
-    (!settings.sizes.some(s => s.active && s.label === size) && sheet.balances.some(b => b.size === size));
+  const used = size => sheet.rows.some(r => Object.hasOwn(r.counts,size) && Number(r.counts[size]));
+  const balanceUsed = size => sheet.balances.some(b => Object.hasOwn(b.counts,size) && Number(b.counts[size]));
   const selectBale = (list,r,i) => <select aria-label={(list === 'rows' ? 'Cutting' : 'Balance') + ' bale ' + (i+1)}
     value={r.roll} onChange={e => change(list,r.id,{ roll:e.target.value })}>
     {sheet.rolls.map((b,index) => <option key={b.id} value={b.id}>{baleLabel(b,index)}</option>)}
@@ -244,6 +244,9 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
           {field('colour',label('colour','name','Colour'),{ list:'colours',maxLength:100,required:true,placeholder:'Select or type' })}
           {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ list:'fits',maxLength:250,placeholder:'Select or type' })}
           {show('cut','marker_metres') && field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,placeholder:'0.00' })}
+          {measurements.map(([key,name,unit,min,max]) => show('batch',key) && <div className="lay-field" key={key}>
+            {field(key,label('batch',key,name+' ('+unit+')'),{ ...decimal,min,max,step:0.01,placeholder:'0.00' })}
+          </div>)}
           <DesignFields draft={sheet} {...{ settings,update,working,setWorking }}/>
           <datalist id="colours">{['Black','Blue','Dark Blue','Grey','Indigo','Light Blue','White'].map(s => <option key={s}>{s}</option>)}</datalist>
           <datalist id="fits">{['Wide Leg','Straight','Slim','Skinny','Relaxed','Bootcut','Regular'].map(s => <option key={s}>{s}</option>)}</datalist>
@@ -292,19 +295,31 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
         </section>
         <section className="sheet-card">
           <div className="sheet-line"><h2>Balance Pieces</h2>
-            <button className="button" type="button" onClick={() => update({ balances:[...sheet.balances,newBalance(currentRoll)] })}>＋ Add Balance</button></div>
-          <DataTable label="Balance Pieces" className="balance-grid" headings={['Bale No.','Size','Pieces','Fabric used (m)','Details','']}>
+            <div className="actions">
+              <button className="button" type="button" onClick={() => setModal('balanceSizes')}>＋ Add Size</button>
+              <button className="button" type="button" disabled={!sheet.balance_sizes.length} onClick={() => setModal('balanceFill')}>Fill All Sizes</button>
+              <button className="button" type="button" onClick={() => update({ balances:[...sheet.balances,newBalance(currentRoll)] })}>＋ Add Row</button>
+            </div>
+          </div>
+          {!sheet.balance_sizes.length && <p className="balance-hint">Use Add Size to choose your balance columns. Regular cutting sizes stay unchanged.</p>}
+          {sheet.balances.map((b,i)=>b.unassigned && <p className="notice" key={b.id}>
+            Row {i+1} has {b.unassigned} pieces from an older draft without a size. Enter them under the right size, then
+            {' '}<button type="button" className="button small" onClick={()=>change('balances',b.id,{unassigned:null})}>Mark as entered</button>
+          </p>)}
+          <DataTable label="Balance Pieces" className="size-grid balance-matrix" headings={['Bale No.',...sheet.balance_sizes,'Total','Fabric used (m)','Details','']}>
             <tbody>{sheet.balances.map((b,i) => <tr key={b.id}>
-              <td data-label="Bale No.">{selectBale('balances',b,i)}</td>
-              <td data-label="Size"><select aria-label={'Balance size ' + (i+1)} value={b.size} onChange={e => change('balances',b.id,{ size:e.target.value })}>
-                <option value="">Select</option>{balanceOptions.map(s => <option key={s}>{s}</option>)}</select></td>
-              <td data-label="Pieces"><Cell label={'Balance pieces ' + (i+1)} {...integer} value={b.pieces} change={v => change('balances',b.id,{ pieces:v })}/></td>
-              <td data-label="Fabric used (m)"><Cell label={'Balance fabric ' + (i+1)} {...decimal} value={b.metres} change={v => change('balances',b.id,{ metres:v })}/></td>
-              <td data-label="Details"><Cell label={'Balance details ' + (i+1)} maxLength={4000} placeholder="Bundle, reason or remarks" value={b.details}
+              <td>{selectBale('balances',b,i)}</td>
+              {sheet.balance_sizes.map(s => <td key={s}><Cell label={'Balance row '+(i+1)+' size '+s} {...integer}
+                value={Object.hasOwn(b.counts,s)?b.counts[s]:''} change={v=>change('balances',b.id,{ counts:{ ...b.counts,[s]:v } })}/></td>)}
+              <td><b>{number(data.balanceRows[i].total)}</b></td>
+              <td><Cell label={'Balance fabric ' + (i+1)} {...decimal} placeholder="0.00" value={b.metres} change={v => change('balances',b.id,{ metres:v })}/></td>
+              <td><Cell label={'Balance details ' + (i+1)} maxLength={4000} placeholder="Bundle, reason or remarks" value={b.details}
                 change={v => change('balances',b.id,{ details:v })}/></td>
-              <td><Remove label={'Remove balance ' + (i+1)} click={() => remove('balances',b.id)}/></td>
+              <td><Remove label={'Remove balance ' + (i+1)} click={() => sheet.balances.length===1
+                ? update({balances:[newBalance(currentRoll)]}) : remove('balances',b.id)}/></td>
             </tr>)}</tbody>
-            <tfoot><tr><th colSpan={2}>Total Balance</th><td>{qty(data.balancePieces)}</td><td>{m(data.balance)}</td><td colSpan={2}/></tr></tfoot>
+            <tfoot><tr><th>Total</th>{data.balanceBySize.map((n,i)=><td key={i}>{number(n)}</td>)}
+              <td>{qty(data.balancePieces)}</td><td>{m(data.balance)}</td><td colSpan={2}/></tr></tfoot>
           </DataTable>
         </section>
         <Summary {...{ sheet,data,update }}/>
@@ -320,6 +335,12 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
     </form>
     {modal === 'sizes' && <SizePicker catalogue={settings.sizes} selected={sheet.sizes} inUse={used} isAdmin={isAdmin}
       close={close} apply={sizes => update({ sizes })}/>}
+    {modal === 'balanceSizes' && <SizePicker balance catalogue={settings.sizes} selected={sheet.balance_sizes} inUse={balanceUsed} isAdmin={isAdmin}
+      close={close} apply={balance_sizes => update({ balance_sizes, balances:sheet.balances.map(b => ({
+        ...b,counts:Object.fromEntries(balance_sizes.map(s=>[s,Object.hasOwn(b.counts,s)?b.counts[s]:'']))
+      })) })}/>}
+    {modal === 'balanceFill' && <FillSizes balance sheet={{ rows:sheet.balances,rolls:sheet.rolls,sizes:sheet.balance_sizes }} close={close}
+      apply={(id,value) => change('balances',id,{ counts:Object.fromEntries(sheet.balance_sizes.map(s => [s,value])) })}/>}
     {modal === 'fill' && <FillSizes sheet={sheet} close={close}
       apply={(id,value) => change('rows',id,{ counts:Object.fromEntries(sheet.sizes.map(s => [s,value])) })}/>}
   </>;

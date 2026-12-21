@@ -18,8 +18,11 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 6. [`supabase/migrations/202612200001_lot_design.sql`](supabase/migrations/202612200001_lot_design.sql)
 7. [`supabase/migrations/202612200002_lot_roles.sql`](supabase/migrations/202612200002_lot_roles.sql)
 8. [`supabase/migrations/202612200003_member_logins.sql`](supabase/migrations/202612200003_member_logins.sql)
+9. [`supabase/migrations/202612210001_lay_measurements.sql`](supabase/migrations/202612210001_lay_measurements.sql)
 
-Apply only migrations that have not yet run. A register with admin lot closure needs just file 8. It attaches staff or viewer membership inside the Auth transaction when the server supplies the designated app metadata. Ordinary signups get no membership. Existing records and assignments are preserved.
+Apply only migrations that have not yet run. A register with employee logins needs only file 9. Run it before publishing the frontend so new cuttings store layer width and shrinkage on each bale. No existing records are rewritten.
+
+File 8 attaches staff or viewer membership inside the Auth transaction when the server supplies the designated app metadata. Ordinary signups get no membership. Existing records and assignments are preserved.
 
 Deploy [create-book-login](supabase/functions/create-book-login/index.ts) as a Supabase Edge Function named `create-book-login` before publishing the frontend. Keep JWT verification enabled. Use the dashboard editor or run `supabase functions deploy create-book-login --project-ref YOUR_PROJECT_REF` from this repository. If hosting elsewhere, change the allowed site origin in the function. It uses Supabase's built-in server environment. Never put a service role or secret key in a Vite variable or the static site.
 

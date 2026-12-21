@@ -2,12 +2,18 @@ import { reconcile, roundMetres, today } from './model.js';
 
 export const newRoll = () => ({ id:crypto.randomUUID(), bale:'', metres:'', p:'1', sample:'', other:'' });
 export const newRow = roll => ({ id:crypto.randomUUID(), roll, counts:{}, layers:'', main:'' });
-export const newBalance = roll => ({ id:crypto.randomUUID(), roll, size:'', pieces:'', metres:'', details:'' });
+export const newBalance = roll => ({ id:crypto.randomUUID(), roll, counts:{}, metres:'', details:'' });
+export const measurements = [
+  ['width_inches','Layer width','in',0.01,9999],
+  ['shrink_length','Length shrinkage','%',0,100],
+  ['shrink_width','Width shrinkage','%',0,100],
+];
 
 export function blankSheet(settings) {
   const roll = newRoll();
   return {
     lot_no:'', repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', lay:'', multiplier:'2',
+    width_inches:'', shrink_length:'', shrink_width:'', balance_sizes:[],
     sizes:settings.sizes.filter(s => s.active).map(s => s.label),
     rolls:[roll], rows:[newRow(roll.id)], balances:[newBalance(roll.id)],
   };
@@ -29,7 +35,19 @@ export function includeSizes(selected, input, catalogue, isAdmin) {
   return next;
 }
 
-export const balanceStarted = item => !!(item.size || item.pieces || item.metres || item.details.trim());
+// Earlier device drafts had one size and quantity per balance row.
+export function upgradeDraft(sheet) {
+  const columns = new Set(sheet.balance_sizes || []);
+  const balances = sheet.balances.map(({ size,pieces,counts,...row }) => {
+    if (size) columns.add(size);
+    return { ...row,counts:counts ?? (size ? { [size]:pieces } : {}),
+      ...(!size && pieces ? { unassigned:pieces } : {}) };
+  });
+  return { ...sheet,balances,balance_sizes:[...columns] };
+}
+
+export const balanceStarted = item => !!(item.size || item.pieces || item.unassigned || item.metres ||
+  item.details.trim() || Object.values(item.counts || {}).some(v => Number(v) !== 0));
 // Balance pieces can use any active catalogue size, plus new labels on this draft.
 export function balanceSizes(selected,catalogue) {
   return [...new Set([...catalogue.filter(s => s.active).map(s => s.label),...selected])];
@@ -89,9 +107,13 @@ export function measure(sheet) {
     const main = row.main === '' ? roundMetres(Number(sheet.lay) * layers * Number(sheet.multiplier)) : Number(row.main);
     return { ...row, layers, main, total:sum(counts) };
   });
-  const balances = sheet.balances.filter(balanceStarted);
+  const balanceRows = sheet.balances.map(row => {
+    const counts = row.size ? { [row.size]:row.pieces } : row.counts;
+    return { ...row,counts,total:sum(Object.values(counts)) };
+  });
+  const balances = balanceRows.filter(balanceStarted);
   const mainPieces = sum(regular.map(r => r.total));
-  const balancePieces = sum(balances.map(b => b.pieces));
+  const balancePieces = sum(balances.map(b => b.total));
   const rolls = sheet.rolls.map(roll => {
     const main = roundMetres(sum(regular.filter(row => row.roll === roll.id).map(row => row.main)));
     const balance = roundMetres(sum(balances.filter(b => b.roll === roll.id).map(b => b.metres)));
@@ -102,7 +124,8 @@ export function measure(sheet) {
   const metres = key => roundMetres(sum(rolls.map(r => r[key])));
   const pieces = mainPieces + balancePieces;
   const consumed = metres('used');
-  return { regular, rolls, balances, mainPieces, balancePieces, pieces, consumed,
+  return { regular, rolls, balances, balanceRows, mainPieces, balancePieces, pieces, consumed,
+    balanceBySize:(sheet.balance_sizes || []).map(label => sum(balances.map(r => count(r,label)))),
     bySize:sheet.sizes.map(label => sum(regular.map(r => count(r,label)))),
     layers:sum(regular.map(r => r.layers)), average:pieces ? consumed / pieces : null,
     main:metres('main'), balance:metres('balance'), sample:metres('sample'), other:metres('other'),
@@ -130,6 +153,15 @@ export function sheetPayload(sheet, settings, isAdmin) {
   const sizes = includeSizes([],sheet.sizes,settings.sizes,isAdmin);
   if (!sheet.sizes.length || sizes.length !== sheet.sizes.length) throw new Error('Choose your sizes first.');
   check(sheet.lay,'lay length');
+  const dimensions = {};
+  for (const [key,label,unit,min,max] of measurements) {
+    const value = sheet[key];
+    if (value == null || value === '') continue;
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < min || n > max || Number(n.toFixed(2)) !== n)
+      throw new Error(label + ' must be between ' + min + ' and ' + max + ' ' + unit + ' with up to two decimal places.');
+    dimensions[key] = n;
+  }
   check(sheet.multiplier,'lay multiplier',100,true);
   if (!Number(sheet.multiplier)) throw new Error('The lay multiplier must be at least one.');
   const data = measure(sheet);
@@ -169,22 +201,32 @@ export function sheetPayload(sheet, settings, isAdmin) {
     cuts.push({ bale:baleFor(row.roll), reference:'Cut ' + (i + 1), layers:row.layers || null,
       marker_metres:sheet.lay === '' ? null : Number(sheet.lay), main_used:row.main, balance_used:0, remarks:'', quantities });
   });
+  const columns = includeSizes([],sheet.balance_sizes || [],settings.sizes,isAdmin);
   const available = new Set(balanceSizes(sizes,settings.sizes));
   const balanceOnly = new Set();
   data.balances.forEach((item,i) => {
-    if (!available.has(item.size) || !(Number(item.pieces) > 0))
+    if (item.unassigned || (item.size && !available.has(item.size)) || !(item.total > 0))
       throw new Error('Choose a size and enter pieces for each balance row.');
-    if (!sizes.includes(item.size)) balanceOnly.add(item.size);
-    check(item.pieces,'balance pieces',100000000,true);
+    const labels = item.size ? [item.size] : columns;
+    if (Object.keys(item.counts).some(s => Number(item.counts[s]) && !labels.includes(s)))
+      throw new Error('Choose a size for every balance quantity.');
+    const quantities = [];
+    for (const size of labels) {
+      const pieces = count(item,size);
+      check(pieces,'balance pieces',100000000,true);
+      if (!pieces) continue;
+      if (!sizes.includes(size)) balanceOnly.add(size);
+      quantities.push({ size,pieces:0,balance_pieces:pieces });
+    }
     check(item.metres,'balance metres');
     cuts.push({ bale:baleFor(item.roll), reference:'Balance ' + (i + 1), main_used:0,
       balance_used:Number(item.metres), remarks:item.details.trim(),
-      quantities:[{ size:item.size,pieces:0,balance_pieces:Number(item.pieces) }] });
+      quantities });
   });
   // The save function resolves every quantity against its size list. Append
   // only the extra sizes used, after the regular layer calculations are done.
   const savedSizes = includeSizes(sizes,[...balanceOnly],settings.sizes,isAdmin);
-  return { lot, ...designPayload(sheet,lot), cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
+  return { lot, ...dimensions, ...designPayload(sheet,lot), cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
     fit:sheet.fit.trim(), multiplier:Number(sheet.multiplier), sizes:savedSizes, rolls, cuts };
 }
 

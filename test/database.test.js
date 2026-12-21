@@ -34,6 +34,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612200001_lot_design.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612200002_lot_roles.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612200003_member_logins.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612210001_lay_measurements.sql',import.meta.url),'utf8'));
     assert.equal((await database.query('select revision from public.book_settings')).rows[0].revision,2);
     await database.query('insert into auth.users values ($1),($2),($3),($4)',[admin,staff,viewer,unassigned]);
     await database.query("insert into public.members(user_id,display_name,role) values ($1,'Admin','admin'),($2,'Staff','staff'),($3,'Viewer','viewer')",[admin,staff,viewer]);
@@ -117,22 +118,28 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     Object.assign(extra,{ lot_no:'extra-1',sizes:['28','30'],lay:'3',colour:'Blue' });
     Object.assign(extra.rolls[0],{ bale:'A',metres:'50' });
     extra.rows[0].counts = { 28:2,30:2 };
-    Object.assign(extra.balances[0],{ size:'14',pieces:'1',metres:'0.7' });
+    extra.balance_sizes=['14','42'];
+    Object.assign(extra.balances[0],{ counts:{14:'1',42:'3'},metres:'0.7',details:'One bundle' });
     await save(sheetPayload(extra,settings,false));
     const extraRecord = await record('EXTRA-1');
-    assert.equal(extraRecord.cuts.find(c => c.balance_used > 0).quantities[0].size_id,
-      settings.sizes.find(s => s.label === '14').id);
-    assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).pieces,5);
+    const bundle = extraRecord.cuts.find(c => c.balance_used > 0);
+    assert.equal(bundle.remarks,'One bundle');
+    assert.equal(bundle.quantities.length,2);
+    assert.equal(bundle.quantities.find(q=>q.size_id===settings.sizes.find(s=>s.label==='42').id).balance_pieces,3);
+    assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).pieces,8);
+    assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).balance,0.7);
     assert.deepEqual(parts.sizes,['14','16','18','20','22','24','26','28','30','32','34','36','38','40','42']);
-    Object.assign(parts,{ lot_no:'parts-1',colour:'Blue' },addRoll(parts));
+    Object.assign(parts,{ lot_no:'parts-1',colour:'Blue',width_inches:'59.25',shrink_length:'3.5',shrink_width:'0' },addRoll(parts));
     Object.assign(parts,setParts(parts,parts.rolls[0].id,'2'));
     parts.rolls.forEach((r,i) => Object.assign(r,{ bale:'B' + i, metres:'100' }));
     parts.rows.forEach((r,i) => { r.counts = { 14:String(i+1),42:'1' }; });
+    await assert.rejects(save({...sheetPayload(parts,settings,false),shrink_length:101}),/shrinkage/);
     assert.equal(await save(sheetPayload(parts,settings,false)),'PARTS-1');
     const stored = await record('PARTS-1');
     assert.equal(stored.lot.sheet_size_ids.length,15);
     assert.equal(stored.cuts.length,3);
     for (const batch of stored.batches) {
+      assert.deepEqual([batch.width_inches,batch.shrink_length,batch.shrink_width],[59.25,3.5,0]);
       assert.equal(batch.p_count,batch.batch_no === 'B0' ? 2 : 1);
       assert.equal(stored.cuts.filter(c => c.batch_id === batch.id).length,batch.p_count);
     }
@@ -214,6 +221,11 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await login(staff);
     await saveDesign({ ...design,lot:'LOCK' });
     const before = await record('LOCK');
+    const measured = (revision,width) => database.query("select public.add_measured_cut('LOCK',$1,$2,$3)",[
+      revision,JSON.stringify({...cut,batch_id:before.batches[0].id}),JSON.stringify({width_inches:width})
+    ]);
+    await assert.rejects(measured(before.lot.revision,-1),/width/);
+    assert.equal((await record('LOCK')).cuts.length,before.cuts.length);
     const lockId = before.lot.design_photo_id;
     const setState = (revision,status) => change('LOCK',revision,'lot','update',{ status });
     const signal = async () => (await database.query('select changed_at::text from public.archive_signal')).rows[0].changed_at;
@@ -228,6 +240,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.equal((await record('LOCK')).lot.status,'complete');
     await assert.rejects(details('LOCK',before.lot.revision,{ remarks:'stale' }),{ code:'40001' });
     await assert.rejects(setState(closed,'open'),{ code:'42501' });
+    await assert.rejects(measured(closed,58),{ code:'42501' });
     await assert.rejects(details('LOCK',closed,{ design_photo:null,remarks:'forbidden' }),{ code:'42501' });
     await assert.rejects(change('LOCK',closed,'colour','create',{ name:'Red' }),{ code:'42501' });
     await assert.rejects(database.query("select public.edit_roll('LOCK',$1,$2)",[closed,JSON.stringify({ ...before.batches[0],metres:77 })]),{ code:'42501' });
@@ -260,6 +273,8 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.equal(await photo('LOCK',lockId),null);
     await login(staff);
     assert.equal(await change('LOCK',reopened,'colour','create',{ name:'Red' }),reopened+1);
+    await measured(reopened+1,58);
+    assert.equal((await record('LOCK')).batches[0].width_inches,58);
 
     await database.exec('reset role');
     await database.query("select set_config('request.jwt.claim.sub','',false)");

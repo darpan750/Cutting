@@ -1,4 +1,5 @@
 import { fieldVisible } from './model.js';
+import { measurements } from './worksheet.js';
 
 export const lotKey = value => (value || '').trim().toUpperCase();
 
@@ -45,6 +46,7 @@ export function photoLoader(rpc) {
 }
 
 const fields = {
+  ...Object.fromEntries(measurements.map(([key,label])=>[key,label.toLowerCase()])),
   sort_no:'sort number', fit:'fit', style_no:'style', item:'item', colour:'colour',
   lay:'lay length', multiplier:'lay multiplier', sizes:'sizes', design_photo:'photo',
 };
@@ -93,6 +95,10 @@ export function repeatDetails(record,photo,settings,worksheet) {
       else if (lengths.length > 1) notes.push('Multiple lay lengths. Enter the length for this cutting.');
     }
     add('multiplier',lot.lay_multiplier);
+    for (const [key] of measurements) {
+      const values = new Set(record.batches?.map(b=>b[key]));
+      if (fieldVisible(settings,'batch',key) && values.size===1) add(key,record.batches[0][key]);
+    }
     const main = new Set(), balance = new Set();
     for (const cut of cuts) for (const q of cut.quantities) {
       if (q.pieces > 0) main.add(q.size_id);
