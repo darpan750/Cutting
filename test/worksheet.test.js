@@ -1,3 +1,4 @@
+import { editSheet, editPayload } from '../src/edit-sheet.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRepeat, changeReference, editDraft, repeatDetails } from '../src/repeat.js';
@@ -313,4 +314,34 @@ test('saved bales offer outstanding parts without copying old quantities',()=>{
   const addition = additionSheet(record,settings,false);
   assert.deepEqual(addition.rows.map(r=>r.roll),['a','b','b']);
   assert.equal(measure(addition).pieces,0);
+});
+
+test('full edit preserves mixed lays, bale shrinkage, inactive sizes and combined ratio and balance cuts',()=>{
+  const book={sizes:[{id:1,label:'26',active:true},{id:2,label:'28',active:false}]};
+  const batch={width_inches:55,p_count:1,sample_metres:1,other_metres:0,metres:60};
+  const cut={cut_on:'2026-12-22',balance_used:0,waste_metres:0,remarks:'',layers:2,marker_metres:3,main_used:12};
+  const record={
+    lot:{lot_no:'L-1',cutting_date:'2026-12-22',sheet_size_ids:[1,2],lay_multiplier:2,fit:'STRAIGHT FIT /ROUND'},
+    colours:[{id:'c',name:'Black'}],jobwork:[],
+    batches:[{...batch,id:'A',batch_no:'1',shrink_width:2},{...batch,id:'B',batch_no:'2',shrink_width:3}],
+    cuts:[
+      {...cut,id:'x',batch_id:'A',method:'ratio',balance_used:1.1,waste_metres:2,remarks:'mixed',
+        quantities:[{size_id:1,pieces:4,ratio:2,balance_pieces:0},{size_id:2,pieces:2,ratio:1,balance_pieces:3}]},
+      {...cut,id:'y',batch_id:'B',method:'actual',marker_metres:4,main_used:13,
+        quantities:[{size_id:1,pieces:2,ratio:0,balance_pieces:0}]}]};
+  const edit=editSheet(record,book);
+  assert.equal(edit.mixedLay,true);
+  assert.equal(edit.shrink_width_varies,true);
+  assert.equal(measure(edit).pieces,11);
+  assert.equal(measure(edit).remaining,89.9);
+  const payload=editPayload(edit,record,book,false);
+  assert.equal(payload.cuts.length,2);
+  assert.equal(payload.cuts[0].method,'ratio');
+  assert.equal(payload.cuts[0].remarks,'mixed');
+  assert.equal(payload.cuts[0].quantities[1].balance_pieces,3);
+  assert.equal(payload.cuts[1].main_used,13);
+  assert.deepEqual(payload.cuts.map(c=>c.marker_metres),[3,4]);
+  assert.deepEqual(payload.rolls.map(r=>r.shrink_width),[2,3]);
+  assert.ok(!('fabric_name' in payload.details));
+  assert.equal(payload.details.fit,record.lot.fit);
 });

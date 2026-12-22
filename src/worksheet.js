@@ -79,7 +79,7 @@ export function setParts(sheet,id,value) {
     rows = [...rows.slice(0,after),...added,...rows.slice(after)];
   } else if (target < linked.length) {
     const excess = linked.length - target;
-    const empty = linked.filter(row => !rowStarted(row));
+    const empty = linked.filter(row => !row.saved && !rowStarted(row));
     if (empty.length < excess)
       throw new Error('This bale has ' + (linked.length - empty.length) + ' filled rows. Clear or move the extra rows before reducing Parts.');
     const remove = new Set(empty.slice(-excess));
@@ -90,8 +90,8 @@ export function setParts(sheet,id,value) {
 
 export function removeRoll(sheet,id) {
   if (sheet.rolls.length === 1) throw new Error('Keep at least one fabric roll.');
-  if (sheet.rows.some(r => r.roll === id && rowStarted(r)) ||
-      sheet.balances.some(b => b.roll === id && balanceStarted(b)))
+  if (sheet.rows.some(r => r.roll === id && (r.saved || rowStarted(r))) ||
+      sheet.balances.some(b => b.roll === id && (b.saved || balanceStarted(b))))
     throw new Error('Change the bale on its cutting or balance rows before removing this roll.');
   const rolls = sheet.rolls.filter(r => r.id !== id);
   const rows = sheet.rows.filter(r => r.roll !== id);
@@ -108,8 +108,8 @@ export function measure(sheet) {
   const regular = sheet.rows.map(row => {
     const counts = sheet.sizes.map(label => count(row,label));
     const uniform = counts.length && counts.every(n => n === counts[0]) ? counts[0] : 0;
-    const layers = Number(row.layers || uniform);
-    const main = row.main === '' ? roundMetres(Number(sheet.lay) * layers * Number(sheet.multiplier)) : Number(row.main);
+    const layers = Number(row.layers || (row.saved ? (row.originalLayers && uniform) || row.originalLayers || 0 : uniform));
+    const main = row.main === '' ? roundMetres(Number(row.lay ?? sheet.lay) * layers * Number(sheet.multiplier)) : Number(row.main);
     return { ...row, layers, main, total:sum(counts) };
   });
   const balanceRows = sheet.balances.map(row => {
@@ -122,9 +122,10 @@ export function measure(sheet) {
   const rolls = sheet.rolls.map(roll => {
     const main = roundMetres(sum(regular.filter(row => row.roll === roll.id).map(row => row.main)));
     const balance = roundMetres(sum(balances.filter(b => b.roll === roll.id).map(b => b.metres)));
+    const waste = roundMetres(sum([...regular,...balances.filter(b=>!b.paired)].filter(r=>r.roll===roll.id).map(r=>r.waste_metres)));
     const { used, remaining } = reconcile([{ metres:roll.metres, sample_metres:roll.sample, other_metres:roll.other }],
-      [{ main_used:main, balance_used:balance, waste_metres:0, quantities:[] }]);
-    return { ...roll, main, balance,
+      [{ main_used:main, balance_used:balance, waste_metres:waste, quantities:[] }]);
+    return { ...roll, main, balance,waste,
       used:roundMetres(used + (roll.prior?.used || 0)),
       remaining:roundMetres(remaining - (roll.prior?.used || 0) - (roll.prior?.waste || 0)) };
   });
@@ -136,7 +137,7 @@ export function measure(sheet) {
     bySize:sheet.sizes.map(label => sum(regular.map(r => count(r,label)))),
     layers:sum(regular.map(r => r.layers)), average:averageMetres(inward,pieces),
     main:metres('main'), balance:metres('balance'), sample:metres('sample'), other:metres('other'),
-    remaining:metres('remaining') };
+    waste:metres('waste'),remaining:metres('remaining') };
 }
 
 function check(value, label, max = 100000000, whole = false) {

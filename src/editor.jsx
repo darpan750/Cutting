@@ -42,7 +42,7 @@ const jobFields = [
   ['remarks','Jobwork remarks',{ type:'textarea' }],
 ];
 
-const entryFields = { lot:lotFields, batch:batchFields, cut:cutFields, jobwork:jobFields,
+export const entryFields = { lot:lotFields, batch:batchFields, cut:cutFields, jobwork:jobFields,
   colour:[['name','Fabric',{ required:true }]] };
 
 const supplementalFields = {

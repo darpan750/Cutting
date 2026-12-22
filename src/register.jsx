@@ -190,10 +190,11 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const permissions = { canWrite,isAdmin,open };
   useEffect(() => { window.scrollTo(0,0); }, [lotNo]);
   const adding = editor && !editor.change.row && !editor.change.balanceOnly && !editor.change.advanced && ['batch','cut'].includes(editor.change.entity);
-  useEffect(() => { if (adding) window.scrollTo(0,0); },[adding]);
-  if (adding) {
+  const editing = editor?.change.entity==='lot' && editor.change.row && !editor.change.operation;
+  useEffect(() => { if (adding || editing) window.scrollTo(0,0); },[adding,editing]);
+  if (adding || editing) {
     const close = () => { setEditor(null); window.scrollTo(0,0); };
-    return <div className="sheet-view addition-view"><CuttingSheet settings={settings} isAdmin={isAdmin}
+    return <div className={editing?'sheet-view edit-view':'sheet-view addition-view'}><CuttingSheet editing={!!editing} settings={settings} isAdmin={isAdmin}
       record={editor.record} addingRoll={editor.change.entity==='batch'} closeAddition={close}
       stale={!canWrite || lot.revision!==editor.revision} saved={(_,message)=>{close();onSaved(message);}}/></div>;
   }

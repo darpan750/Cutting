@@ -82,7 +82,7 @@ The Cutting Book lists lots by ascending lot number across pages, including filt
 
 Choose **Add roll** to enter one or more rolls on the cutting worksheet. Save them alone with **Save Rolls**, or enter quantities and choose **Save Cutting**. **Add cutting entry** opens the same worksheet for saved bales. Shaded rolls are already recorded. Enter only additional pieces, choose balance sizes separately and check the projected lot totals. **Advanced entry** retains ratio entry, waste and custom fields. These additions save as one transaction and leave the New Cutting draft alone.
 
-Use **Edit lot** or **Edit** beside an entry to update it. Entries can be deleted when their dependencies allow it, and the audit log keeps their previous values. Auth login and active register membership are both required to see production data.
+**Edit lot** opens the entire saved worksheet, including both design photos. Review the prefilled values, change sizes and rolls, and expand the sections below Balance Pieces for lot remarks, roll information, cutting details and jobwork. Mixed lay lengths and shrinkage appear on their respective rows. The lot number stays fixed. **Save Changes** applies the edits together. **Cancel** returns to the saved record. A conflicting edit on another device prevents overwriting the newer revision. The New Cutting draft remains separate. You can also use **Edit** beside an individual entry. Entries can be deleted when their dependencies allow it, and the audit log keeps their previous values. Auth login and active register membership are both required to see production data.
 
 ### Archive, restore or release a lot number
 

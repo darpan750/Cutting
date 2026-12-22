@@ -4,7 +4,9 @@ import { fieldLabel, fieldVisible, number } from './model.js';
 import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
-import { belts, choices, fabrics, fits, photoKeys } from './design-options.js';
+import { EditDetails } from './edit-details.jsx';
+import { editSheet,editPayload } from './edit-sheet.js';
+import { belts, previousDesign, choices, fabrics, fits, photoKeys } from './design-options.js';
 import { editDraft, repeatDetails } from './repeat.js';
 import { additionSheet, projectedTotals, addRoll, blankSheet, layerWidth, maxParts, measure, shrinkages, newBalance, newRow, removeRoll, setParts, sheetPayload, upgradeDraft } from './worksheet.js';
 
@@ -64,7 +66,7 @@ function BaleDifferences({ data }) {
     <div className="bale-line bale-head"><span>Bale No.</span><span>Inward − used</span><span>Difference</span></div>
     {data.rolls.map((r,i) => <div className="bale-line" key={r.id}>
       <b>{baleLabel(r,i)}</b>
-      <span>{r.metres ? m(r.metres) + ' − ' + m(r.used) + (r.prior?.waste ? ' − '+m(r.prior.waste)+' waste' : '') : 'Enter metres'}</span>
+      <span>{r.metres ? m(r.metres) + ' − ' + m(r.used) + ((r.waste || r.prior?.waste) ? ' − '+m(r.waste || r.prior.waste)+' waste' : '') : 'Enter metres'}</span>
       {r.metres ? <FabricDifference value={r.remaining}/> : <span>—</span>}
     </div>)}
     <div className="bale-line bale-net"><b>Lot net</b>
@@ -76,7 +78,7 @@ function BaleDifferences({ data }) {
 
 function Summary({ sheet, data, update, append }) {
   const totals = append ? projectedTotals(data) : data;
-  const automatic = sheet.rows.every(r => r.main === '');
+  const automatic = !sheet.mixedLay && sheet.rows.every(r => r.main === '');
   return <div className="sheet-summary">
     <section className="sheet-card">
       <h2>{append ? 'Lot fabric consumption' : 'Fabric Consumption'}</h2>
@@ -146,9 +148,10 @@ function readDraft(key,settings) {
   return { sheet:blankSheet(settings) };
 }
 
-export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingRoll, stale, closeAddition }) {
+export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing = false, addingRoll, stale, closeAddition }) {
   const key = 'cutting-sheet:v1:' + userId;
   const [initial] = useState(() => {
+    if (editing) return {sheet:editSheet(record,settings)};
     if (!record) return readDraft(key,settings);
     const { lay,sizes,shrink_length,shrink_width } = repeatDetails(record,null,settings,true).values;
     const defaults = Object.fromEntries(Object.entries({lay,sizes,shrink_length,shrink_width}).filter(([,v])=>v!=null));
@@ -164,13 +167,25 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
   const [working,setWorking] = useState(false);
   const notice = useRef(null);
   const data = measure(sheet);
+  const split = editing && !sheet.belt_type && previousDesign(sheet);
   const newRolls = sheet.rolls.filter(r=>!r.prior);
   function cancel() {
-    if (!dirty || window.confirm('Discard these additions and return to the lot?')) closeAddition();
+    if (!dirty || window.confirm('Discard unsaved changes and return to the lot?')) closeAddition();
   }
   const close = () => setModal('');
   const update = changes => { setSheet(prev => editDraft(prev,changes)); setError(null); setMessage(''); };
-  const change = (list,id,patch) => update({ [list]:sheet[list].map(r => r.id === id ? { ...r,...patch } : r) });
+  const change = (list,id,patch) => {
+    const source=sheet[list].find(r=>r.id===id);
+    if (source?.method==='ratio' && patch.layers && sheet.sizes.every(s=>Number(source.counts[s] || 0)===Number(source.ratios[s] || 0)*Number(source.layers))) {
+      patch.counts=Object.fromEntries(sheet.sizes.map(s=>[s,Number(source.ratios[s] || 0)*Number(patch.layers) || '']));
+    }
+    const changes = { [list]:sheet[list].map(r => r.id === id ? { ...r,...patch } : r) };
+    if (editing && patch.roll && ['rows','balances'].includes(list)) {
+      const other=list==='rows'?'balances':'rows';
+      changes[other]=sheet[other].map(r=>r.id===id ? {...r,roll:patch.roll} : r);
+    }
+    update(changes);
+  };
   const used = size => sheet.rows.some(r => Object.hasOwn(r.counts,size) && Number(r.counts[size]));
   const balanceUsed = size => sheet.balances.some(b => Object.hasOwn(b.counts,size) && Number(b.counts[size]));
   const selectBale = (list,r,i) => <select aria-label={(list === 'rows' ? 'Cutting' : 'Balance') + ' bale ' + (i+1)}
@@ -184,7 +199,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
     function follow(e) {
       const target = e.target.closest('a[href^="#/"]');
       if (!target || target.hash === location.hash || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      if (busy || working || !window.confirm('Leave this cutting and lose changes since the last saved draft?')) e.preventDefault();
+      if (busy || working || !window.confirm('Leave this cutting and discard unsaved changes?')) e.preventDefault();
     }
     window.addEventListener('beforeunload',warn);
     document.addEventListener('click',follow,true);
@@ -199,7 +214,16 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
     if (list === 'rolls') {
       try { update(removeRoll(sheet,id)); }
       catch (failure) { setError(failure); }
-    } else update({ [list]:sheet[list].filter(r => r.id !== id) });
+    } else {
+      const rest = sheet[list].filter(r=>r.id!==id);
+      const changes = { [list]:rest };
+      if (list==='rows') {
+        if (!rest.length) changes.rows=[newRow(currentRoll)];
+        changes.balances=sheet.balances.map(b=>b.id===id ? {...b,paired:false} : b);
+      }
+      if (list==='balances' && !rest.length) changes.balances=[newBalance(currentRoll)];
+      update(changes);
+    }
   }
   function saveDraft() {
     try {
@@ -225,13 +249,26 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
     if (busy || working || stale) return;
     setError(null);
     try {
-      const payload = sheetPayload(sheet,settings,isAdmin,!!record);
+      const payload = editing ? editPayload(sheet,record,settings,isAdmin) : sheetPayload(sheet,settings,isAdmin,!!record);
+      if (editing) {
+        const removed=Object.values(payload.removed).flat().length + record.cuts.filter(c=>
+          c.quantities.some(q=>q.pieces) && c.quantities.some(q=>q.balance_pieces) &&
+          (sheet.rows.some(r=>r.id===c.id)!==sheet.balances.some(b=>b.id===c.id))).length;
+        if (removed && !window.confirm('Remove '+removed+' saved entries from lot '+payload.lot+' and save the other changes?')) return;
+        if (payload.cuts.some(c=>c.method==='actual' && record.cuts.some(old=>old.id===c.id && old.method==='ratio')) &&
+          !window.confirm('Your new piece counts differ from the saved ratios. Save those rows as actual quantities?')) return;
+      }
       const shortages = data.rolls.filter(r => r.remaining < 0 && (!r.prior || r.main || r.balance));
       if (shortages.length) {
         const details = shortages.map(r => r.bale.trim() + ' — ' + m(r.used) + ' used, ' + m(r.metres) + ' inward, ' + m(-r.remaining) + ' short');
         if (!window.confirm('Check fabric usage by bale.\n\n' + details.join('\n') + '\n\nSave with this shortage?')) return;
       }
       setBusy(true);
+      if (editing) {
+        await rpc('edit_cutting_sheet',{ sheet:payload,expected:record.lot.revision });
+        saved(payload.lot,'Lot '+payload.lot+' updated. '+qty(data.pieces)+' in total.');
+        return;
+      }
       if (record) {
         await rpc('append_cutting_sheet',{ sheet:payload,expected:record.lot.revision });
         saved(payload.lot,'Lot '+payload.lot+' updated. Added '+newRolls.length+' rolls and '+qty(data.pieces)+'.');
@@ -249,11 +286,14 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
   const field = (key,label,props = {}) => <Field label={label} value={sheet[key]} change={v => update({ [key]:v })} {...props}/>;
   const label = (scope,key,fallback) => fieldLabel(settings,scope,key,fallback);
   const show = (scope,key) => fieldVisible(settings,scope,key);
+  const multi=editing && sheet.fabrics.length>1;
   const currentRoll = sheet.rolls.at(-1).id;
   const [widthKey,widthName,widthUnit,widthMin,widthMax] = layerWidth;
   const showWidth = show('batch',widthKey);
   const widthLabel = label('batch',widthKey,widthName+' ('+widthUnit+')');
   const rollFields = [
+    ...(multi ? [['colour_id','Fabric',{},'Fabric']] : []),
+    ...shrinkages.filter(([key])=>sheet[key+'_varies'] && show('batch',key)).map(([key,name,unit,min,max])=>[key,name,{...decimal,min,max,step:0.01},name+' (%)']),
     ['bale','Bale number',{ required:true,maxLength:120 },label('batch','batch_no','Bale No.')],
     ['metres','Metres',{ ...decimal,min:0.001,required:true },label('batch','metres','Metres')],
     ...(showWidth ? [[widthKey,widthLabel,{ ...decimal,min:widthMin,max:widthMax,step:0.01 },widthLabel]] : []),
@@ -261,36 +301,45 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
   ];
   return <>
     {!record && <PrintSheet sheet={sheet} data={data} showWidth={showWidth}/>}
-    <form className="worksheet no-print" onSubmit={submit}>
+    <form className="worksheet no-print" onSubmit={submit} onInvalidCapture={e=>{
+      for(let node=e.target.parentElement;node;node=node.parentElement) if(node.tagName==='DETAILS') node.open=true;
+    }}>
       {record ? <div className="sheet-heading">
-        <h1>{addingRoll ? 'Add roll' : 'Add cutting entry'}</h1><span className="draft-tag">Lot {record.lot.lot_no}</span>
-        <button type="button" className="clear-sheet" disabled={busy} onClick={cancel}>Back to lot</button>
+        <h1>{editing ? 'Edit Lot' : addingRoll ? 'Add roll' : 'Add cutting entry'}</h1><span className="draft-tag">Lot {record.lot.lot_no}</span>
+        <button type="button" className="clear-sheet" disabled={busy || working} onClick={cancel}>Back to lot</button>
       </div> : <div className="sheet-heading"><h1>New Cutting</h1><span className="draft-tag">{sheet === stored ? 'Draft saved' : 'Draft'}</span>
         {(stored || dirty) && <button type="button" className="clear-sheet" onClick={reset} disabled={busy || working}>Clear sheet</button>}</div>}
       <div ref={notice}><ErrorNotice error={error}/></div>
       {stale && <p role="alert" className="notice error">This lot changed or was closed. Copy any new values and reopen it before saving.</p>}
       <fieldset disabled={busy || stale}>
         <div className="sheet-card sheet-fields">
-          {record ? <>
+          {record && !editing ? <>
             {field('cutting_date',label('cut','cut_on','Cut date'),{ type:'date',required:true })}
             {newRolls.length>0 && field('fabric_id','Fabric for new rolls',{ required:true,
               options:[['','Select fabric'],...record.colours.map(c=>[c.id,fabrics.includes(c.name)?c.name:c.name+' (previous colour)'])] })}
           </> : <>
-          {field('lot_no',label('lot','lot_no','Cutting No.'),{ required:true,maxLength:60,placeholder:'Lot number' })}
+          {field('lot_no',label('lot','lot_no','Cutting No.'),{ required:true,maxLength:60,placeholder:'Lot number',readOnly:editing })}
           {field('cutting_date',label('lot','cutting_date','Date'),{ type:'date',required:true })}
           {show('lot','sort_no') && field('sort_no',label('lot','sort_no','Sort No.'),{ maxLength:250 })}
-          {field('colour',label('colour','name','Fabric'),{ options:choices(fabrics,'Select fabric'),required:true })}
-          {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ options:choices(fits,'Select fit') })}
+          {multi ? sheet.fabrics.map((f,i)=><Field key={f.id} label={'Fabric '+(i+1)} required
+            value={f.name} options={choices(fabrics,'Select fabric',record.colours[i].name)}
+            change={v=>update({fabrics:sheet.fabrics.map(c=>c.id===f.id ? {...c,name:v} : c)})}/>) :
+            field('colour',label('colour','name','Fabric'),{ options:choices(fabrics,'Select fabric',editing && record.colours[0]?.name),
+              required:!editing || !!record.colours.length || !!sheet.rolls.some(r=>r.bale || r.metres) })}
+          {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ options:choices(fits,'Select fit',editing && record.lot.fit) })}
           {show('lot','belt_type') && field('belt_type',label('lot','belt_type','Belt Type'),{ options:choices(belts,'Select belt') })}
           </>}
-          {show('cut','marker_metres') && <div className="lay-field">{field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,name:'lay',placeholder:'0.00' })}</div>}
-          {newRolls.length>0 && shrinkages.map(([key,name,unit,min,max]) => show('batch',key) && <div className="lay-field" key={key}>
+          {show('cut','marker_metres') && <div className="lay-field">{field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,name:'lay',placeholder:sheet.mixedLay?'New rows only':'0.00' })}</div>}
+          {newRolls.length>0 && shrinkages.map(([key,name,unit,min,max]) => !sheet[key+'_varies'] && show('batch',key) && <div className="lay-field" key={key}>
             {field(key,label('batch',key,name+' ('+unit+')'),{ ...decimal,min,max,step:0.01,placeholder:'0.00' })}
           </div>)}
-          {record ? <p>Saved rolls are shaded. Enter only new quantities below. {newRolls.length>0 && 'Shrinkage applies to new rolls only. You can save rolls before entering pieces.'}</p>
+          {record && !editing ? <p>Saved rolls are shaded. Enter only new quantities below. {newRolls.length>0 && 'Shrinkage applies to new rolls only. You can save rolls before entering pieces.'}</p>
             : <DesignFields draft={sheet} {...{ settings,update,working,setWorking }}/>}
+          {sheet.mixedLay && <p className="repeat-feedback">This lot has different lay lengths. Edit each saved length in Size-wise Cutting. The field above applies to new rows.</p>}
           {sheet.colour && !fabrics.includes(sheet.colour) && <p className="repeat-feedback">Previous colour {sheet.colour}. Choose a fabric for this cutting.</p>}
-          {sheet.fit && !fits.includes(sheet.fit) && <p className="repeat-feedback">Previous fit {sheet.fit}. Select a fit or <button type="button" className="button small" onClick={()=>update({fit:''})}>Clear fit</button></p>}
+          {split && show('lot','fit') && show('lot','belt_type') && <p className="repeat-feedback">
+            <button type="button" className="button small" onClick={()=>update(split)}>Use {split.fit} and {split.belt_type}</button></p>}
+          {!split && sheet.fit && !fits.includes(sheet.fit) && <p className="repeat-feedback">Previous fit {sheet.fit}. Select a fit or <button type="button" className="button small" onClick={()=>update({fit:''})}>Clear fit</button></p>}
         </div>
         <section className="sheet-card">
           <div className="sheet-line"><h2>Fabric Rolls</h2>
@@ -305,11 +354,16 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
               <td data-label="Roll ">{i+1}</td>
               {rollFields.map(([key,name,props,heading]) =>
                 <td key={key} data-label={heading}>
-                  {key === 'p'
+                  {key==='colour_id' ? <select required aria-label={'Fabric for roll '+(i+1)} value={r.colour_id || ''}
+                    onChange={e=>change('rolls',r.id,{colour_id:e.target.value})}>
+                    <option value="">Select fabric</option>{sheet.fabrics.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select>
+                  : key === 'p'
                     ? <PartsCell label={'Parts ' + (i+1)} value={r.p} change={v => update(setParts(sheet,r.id,v))} warn={setError}/>
-                    : <Cell label={name + ' ' + (i+1)} value={r[key]} change={v => change('rolls',r.id,{ [key]:v })} {...props}/>}</td>)}
+                    : <Cell label={name + ' ' + (i+1)} value={r[key]} change={v => change('rolls',r.id,{ [key]:v })} {...props}
+                      min={r.saved && (key==='metres' || key===widthKey) ? 0 : props.min}
+                      required={editing && !record.batches.length && sheet.rolls.length===1 && !r.bale && !r.metres ? false : props.required}/>}</td>)}
               <td data-label="Difference">{r.metres ? <FabricDifference value={r.remaining}/> : '—'}</td>
-              <td><Remove label={'Remove roll ' + (i+1)} click={() => remove('rolls',r.id)} disabled={sheet.rolls.length === 1}/></td>
+              <td><Remove label={'Remove roll ' + (i+1)} click={() => remove('rolls',r.id)} disabled={sheet.rolls.length === 1 || (r.saved && !isAdmin)}/></td>
             </tr>)}</tbody>
             <tfoot><tr><th colSpan={rollFields.length+1}>Total Fabric</th><td colSpan={2}>{m(data.inward)}</td></tr></tfoot>
           </DataTable>
@@ -322,20 +376,22 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
               <button className="button" type="button" onClick={() => update({ rows:[...sheet.rows,newRow(currentRoll)] })}>＋ Add Row</button>
             </div>
           </div>
-          <DataTable label="Regular pieces by size" className="size-grid" headings={['Bale No.',...sheet.sizes,'Total','Layers','Main (m)','']}>
+          <DataTable label="Regular pieces by size" className="size-grid" headings={['Bale No.',...sheet.sizes,'Total',...(sheet.mixedLay?['Lay (m)']:[]),'Layers','Main (m)','']}>
             <tbody>{sheet.rows.map((r,i) => <tr key={r.id}>
-              <td>{selectBale('rows',r,i)}</td>
+              <td>{selectBale('rows',r,i)}{r.method==='ratio' && <small className="cell-note">Ratio</small>}</td>
               {sheet.sizes.map(s => <td key={s}><Cell label={'Row ' + (i+1) + ' size ' + s} {...integer}
                 value={Object.hasOwn(r.counts,s) ? r.counts[s] : ''} change={v => change('rows',r.id,{ counts:{ ...r.counts,[s]:v } })}/></td>)}
               <td><b>{number(data.regular[i].total)}</b></td>
+              {sheet.mixedLay && <td className="lay-cell"><Cell label={'Lay length '+(i+1)} {...decimal}
+                value={r.lay ?? sheet.lay} change={v=>change('rows',r.id,{lay:v})}/></td>}
               <td><Cell label={'Layers ' + (i+1)} {...integer} max={100000} placeholder={String(data.regular[i].layers || '—')}
-                value={r.layers} change={v => change('rows',r.id,{ layers:v })}/></td>
+                value={r.layers==='' && r.saved && data.regular[i].layers ? data.regular[i].layers : r.layers} change={v => change('rows',r.id,{ layers:v })}/></td>
               <td><Cell label={'Main metres ' + (i+1)} {...decimal} placeholder={String(data.regular[i].main)}
-                value={r.main} change={v => change('rows',r.id,{ main:v })}/></td>
-              <td><Remove label={'Remove row ' + (i+1)} disabled={sheet.rows.length === 1} click={() => remove('rows',r.id)}/></td>
+                value={r.main==='' && r.saved ? data.regular[i].main : r.main} change={v => change('rows',r.id,{ main:v })}/></td>
+              <td><Remove label={'Remove row ' + (i+1)} disabled={(sheet.rows.length===1 && !r.saved) || (r.saved && !isAdmin)} click={() => remove('rows',r.id)}/></td>
             </tr>)}</tbody>
             <tfoot><tr><th>Total</th>{data.bySize.map((n,i) => <td key={i}>{number(n)}</td>)}<td>{number(data.mainPieces)}</td>
-              <td>{number(data.layers)}</td><td colSpan={2}>{m(data.main)}</td></tr></tfoot>
+              {sheet.mixedLay && <td/>}<td>{number(data.layers)}</td><td colSpan={2}>{m(data.main)}</td></tr></tfoot>
           </DataTable>
         </section>
         <section className="sheet-card">
@@ -360,24 +416,24 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingR
               <td><Cell label={'Balance fabric ' + (i+1)} {...decimal} placeholder="0.00" value={b.metres} change={v => change('balances',b.id,{ metres:v })}/></td>
               <td><Cell label={'Balance details ' + (i+1)} maxLength={4000} placeholder="Bundle, reason or remarks" value={b.details}
                 change={v => change('balances',b.id,{ details:v })}/></td>
-              <td><Remove label={'Remove balance ' + (i+1)} click={() => sheet.balances.length===1
-                ? update({balances:[newBalance(currentRoll)]}) : remove('balances',b.id)}/></td>
+              <td><Remove label={'Remove balance ' + (i+1)} disabled={b.saved && !isAdmin} click={()=>remove('balances',b.id)}/></td>
             </tr>)}</tbody>
             <tfoot><tr><th>Total</th>{data.balanceBySize.map((n,i)=><td key={i}>{number(n)}</td>)}
               <td>{qty(data.balancePieces)}</td><td>{m(data.balance)}</td><td colSpan={2}/></tr></tfoot>
           </DataTable>
         </section>
-        <Summary {...{ sheet,data,update }} append={record}/>
+        {editing && <EditDetails {...{settings,sheet,update,change,remove,isAdmin}}/>}
+        <Summary {...{ sheet,data,update }} append={editing ? null : record}/>
       </fieldset>
       <div className="sheet-actions">{record ?
-        <button className="button" type="button" disabled={busy} onClick={cancel}>Cancel</button> : <>
+        <button className="button" type="button" disabled={busy || working} onClick={cancel}>Cancel</button> : <>
         <button className="button" type="button" disabled={working} onClick={() => window.print()}>
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
           <path d="M6 9V3h12v6M6 17H2V9h20v8h-4M6 14h12v8H6zM17 12h2"/>
         </svg>Print PDF</button>
         {message && <span role="status">{message}</span>}
         <button className="button" type="button" disabled={busy || working} onClick={saveDraft}>Save Draft</button></>}
-        <button className="button primary" disabled={busy || working || stale}>{busy ? 'Saving…' : record && !data.pieces && newRolls.length ? 'Save Rolls' : 'Save Cutting'}</button>
+        <button className="button primary" disabled={busy || working || stale}>{busy ? 'Saving…' : editing ? 'Save Changes' : record && !data.pieces && newRolls.length ? 'Save Rolls' : 'Save Cutting'}</button>
       </div>
     </form>
     {modal === 'sizes' && <SizePicker catalogue={settings.sizes} selected={sheet.sizes} inUse={used} isAdmin={isAdmin}

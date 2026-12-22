@@ -24,6 +24,9 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 11. [`supabase/migrations/202612220001_purge_archived_lot.sql`](supabase/migrations/202612220001_purge_archived_lot.sql)
 12. [`supabase/migrations/202612220002_design_options.sql`](supabase/migrations/202612220002_design_options.sql)
 13. [`supabase/migrations/202612220003_append_cutting.sql`](supabase/migrations/202612220003_append_cutting.sql)
+14. [`supabase/migrations/202612220004_edit_worksheet.sql`](supabase/migrations/202612220004_edit_worksheet.sql)
+
+File 14 adds the transactional Edit Lot worksheet. Run it before publishing the full worksheet editor. It keeps existing role, archive, status and revision checks. Applying the migration leaves saved lots unchanged.
 
 File 13 adds the transactional worksheet for existing lots and sorts the register by lot number before pagination. Install it before deploying the new Add roll and Add cutting entry actions. Existing records are untouched.
 
