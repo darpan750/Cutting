@@ -62,7 +62,7 @@ function reference() {
   const a = { ...newRoll(), bale:'513',metres:'113',p:'2',sample:'2.34' };
   const b = { ...newRoll(), bale:'486',metres:'125',p:'1',other:'2' };
   const row = (r,n) => ({ ...newRow(r.id), counts:Object.fromEntries(sizes.map(s => [s,String(n)])) });
-  return { ...sheet,lot_no:' lot-4640 ',colour:'Black',sort_no:'7113',fit:'Wide Leg',lay:'3.65',sizes,
+  return { ...sheet,lot_no:' lot-4640 ',colour:'LYCRA',sort_no:'7113',fit:'WIDE LEG',lay:'3.65',sizes,
     rolls:[a,b],rows:[row(a,9),row(a,5),row(b,17)],
     balances:[{ ...newBalance(a.id), size:'24',pieces:'10',metres:'7',details:'Offcut bundle' }] };
 }
@@ -174,7 +174,7 @@ test('balance sizes are independent of regular columns and do not affect automat
   const labels = Array.from({ length:15 },(_,i) => String(14 + 2*i));
   const book = { sizes:labels.map(label => ({ label,active:true })) };
   const sheet = blankSheet(book);
-  Object.assign(sheet,{ lot_no:'B-2',colour:'Blue',sizes:['28','30'],lay:'3' });
+  Object.assign(sheet,{ lot_no:'B-2',colour:'LINEN',sizes:['28','30'],lay:'3' });
   Object.assign(sheet.rolls[0],{ bale:'B',metres:'40' });
   sheet.rows[0].counts = { 28:'3',30:'3' };
   assert.deepEqual(balanceSizes(sheet.sizes,book.sizes),labels);
@@ -191,10 +191,29 @@ test('balance sizes are independent of regular columns and do not affect automat
   assert.throws(() => sheetPayload(sheet,book,true),/Choose a size/);
 });
 
+test('old colours are not fabrics and a repeated pair can be changed independently',()=>{
+  const old={ lot:{fit:'Wide Leg',belt_type:'ROUND ELASTIC'},colours:[{name:'Blue'}],cuts:[] };
+  const details=repeatDetails(old,'first',settings,true,'second');
+  assert.equal(details.values.fit,'WIDE LEG');
+  assert.equal(details.values.colour,undefined);
+  assert.ok(details.notes.some(note=>note.includes('Blue')));
+  const draft=blankSheet(settings);
+  const next=editDraft(draft,applyRepeat(draft,details,settings).patch);
+  assert.equal(next.design_photo_2,'second');
+  assert.equal(next.belt_type,'ROUND ELASTIC');
+  const edited=editDraft(next,{design_photo_2:'manual'});
+  const cleared=editDraft(edited,changeReference(edited,''));
+  assert.equal(cleared.design_photo,undefined);
+  assert.equal(cleared.design_photo_2,'manual');
+  assert.equal(cleared.belt_type,'');
+  for (const bad of [{colour:'Blue'},{fit:'Slim'},{belt_type:'Unknown'}])
+    assert.throws(()=>sheetPayload({...reference(),...bad},settings,true),/Choose/);
+});
+
 test('repeat lookup fills design fields and regular sizes, preserves edits and undoes stale values', () => {
   const book = { sizes:['14','28','30','42'].map((label,id) => ({ id,active:true,label })) };
   const original = { lot:{ lot_no:'old',sort_no:'23',fit:'Wide Leg',item:'Jeans',style_no:'D-4',
-    sheet_size_ids:[1,2,0],lay_multiplier:1,design_photo_id:'a' },colours:[{ name:'Blue' }],
+    sheet_size_ids:[1,2,0],lay_multiplier:1,design_photo_id:'a' },colours:[{ name:'NON LYCRA' }],
     cuts:[{ marker_metres:3.5,quantities:[{size_id:1,pieces:7},{size_id:0,balance_pieces:3}] }] };
   original.batches=[{width_inches:59,shrink_width:1}];
   const details = repeatDetails(original,'photo',book,true);
@@ -207,7 +226,7 @@ test('repeat lookup fills design fields and regular sizes, preserves edits and u
   assert.deepEqual(filled.sizes,['28','30']);
   assert.equal(filled.design_photo,'photo');
   assert.equal(filled.sort_no,'23');
-  assert.equal(filled.colour,'Blue');
+  assert.equal(filled.colour,'NON LYCRA');
   assert.equal(filled.fit,'Slim');
   assert.equal(filled.lay,'3.5');
   assert.equal(filled.multiplier,'1');

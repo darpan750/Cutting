@@ -10,7 +10,7 @@ const lotHref = lot => `#/lots/${encodeURIComponent(lot)}/record`;
 function LotList({ rows, settings }) {
   if (!rows.length) return <Empty>No lots match this view.</Empty>;
   return <div className="lot-list">{rows.map(lot => <a href={lotHref(lot.lot_no)} key={lot.lot_no} className="lot-row">
-    <div><strong>Lot {lot.lot_no}</strong><span>{dateLabel(lot.cutting_date)}{lot.repeat_lot_no && ` · Repeat of ${lot.repeat_lot_no}`}{fieldVisible(settings,'lot','style_no') && lot.style_no && ` · ${fieldLabel(settings,'lot','style_no','Style')} ${lot.style_no}`}{fieldVisible(settings,'lot','order_no') && lot.order_no && ` · ${fieldLabel(settings,'lot','order_no','Order')} ${lot.order_no}`}</span></div>
+    <div><strong>Lot {lot.lot_no}</strong><span>{[dateLabel(lot.cutting_date),lot.fabrics,fieldVisible(settings,'lot','fit') && lot.fit,fieldVisible(settings,'lot','belt_type') && lot.belt_type].filter(Boolean).join(' · ')}{lot.repeat_lot_no && ` · Repeat of ${lot.repeat_lot_no}`}{fieldVisible(settings,'lot','style_no') && lot.style_no && ` · ${fieldLabel(settings,'lot','style_no','Style')} ${lot.style_no}`}{fieldVisible(settings,'lot','order_no') && lot.order_no && ` · ${fieldLabel(settings,'lot','order_no','Order')} ${lot.order_no}`}</span></div>
     <div><strong>{number(lot.pieces)} pcs</strong><span className={`badge ${statusLabel(lot).toLowerCase()}`}>{statusLabel(lot)}</span></div>
   </a>)}</div>;
 }
@@ -56,10 +56,10 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
       <form className="filters" onSubmit={event => { event.preventDefault(); setPage(0); setFilters({ ...draft }); }}>
         <div className="form-grid">
           {[
-            ['term','Search lot records',{ type:'search', placeholder:'Lot, repeat lot, date or reference' }],
+            ['term','Search lot records',{ type:'search', placeholder:'Lot, fabric, fit, belt or date' }],
             ['start_on','Lot date from',{ type:'date', max:draft.end_on || undefined }], ['end_on','Lot date to',{ type:'date', min:draft.start_on || undefined }],
             ...(fieldVisible(settings,'lot','style_no') ? [['style',fieldLabel(settings,'lot','style_no','Style')]] : []),
-            ['colour',fieldLabel(settings,'colour','name','Colour')],
+            ['colour',fieldLabel(settings,'colour','name','Fabric')],
             ...(canWrite ? [['state',fieldLabel(settings,'lot','status','Status'),{ options:[['','All active'],['open','Open'],['complete','Closed'],...(isAdmin ? [['archived','Archived']] : [])] }]] : []),
           ].map(([key,label,props]) => <Field key={key} {...props} label={label} value={draft[key]} change={value => setDraft(current => ({ ...current,[key]:value }))} />)}
         </div>
@@ -107,7 +107,7 @@ function Jobwork({ record, settings, permissions }) {
   </Panel>;
 }
 
-const auditNames = { lots:'Lot', fabric_colours:'Colour', fabric_batches:'Fabric batch', cuts:'Cut', cut_quantities:'Size quantity', jobwork:'Jobwork', book_settings:'Register settings', sizes:'Size', members:'Membership' };
+const auditNames = { lots:'Lot', fabric_colours:'Fabric', fabric_batches:'Fabric batch', cuts:'Cut', cut_quantities:'Size quantity', jobwork:'Jobwork', book_settings:'Register settings', sizes:'Size', members:'Membership' };
 
 export function Audit({ lot, signal }) {
   const [cursor, setCursor] = useState(null);
@@ -163,7 +163,7 @@ function DeleteArchivedLot({ record, current, close, deleted }) {
     <form onSubmit={submit} className="purge-lot">
       <div className="dialog-body">
         <div><strong>Lot {lot.lot_no}</strong> · {dateLabel(lot.cutting_date)} · {number(pieces)} pcs</div>
-        <p>This removes the design photo, fabric rolls, cutting entries, balance pieces, jobwork and history for this lot. You can reuse the lot number immediately.</p>
+        <p>This removes both design photos, fabric rolls, cutting entries, balance pieces, jobwork and history for this lot. You can reuse the lot number immediately.</p>
         <p className="negative">This cannot be undone.</p>
         {stale ? <p role="alert" className="notice error">This lot changed or is no longer archived. Close this window and check the archive again.</p> : <ErrorNotice error={error}/>}
         <Field label={'Type '+lot.lot_no+' to confirm'} required value={confirmation} change={setConfirmation}

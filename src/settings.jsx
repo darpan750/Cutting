@@ -63,7 +63,7 @@ function SettingsEditor({ editor, settings, close, saved }) {
         </div>
         {action === 'layout' && <div className="field-settings">
           <p className="muted">Leave a name blank to use the original label. Hiding a field keeps any saved values. Required fields stay visible.</p>
-          {[scopes[0],['colour','Colour'],...scopes.slice(1)].map(([entity,section],index) =>
+          {[scopes[0],['colour','Fabric'],...scopes.slice(1)].map(([entity,section],index) =>
             <details className="subrecord layout-group" key={entity} open={index === 0 || undefined}>
               <summary><strong>{section}</strong></summary>
               <div className="form-grid layout-fields">{registerFields[entity].map(([key,label,canHide]) => {

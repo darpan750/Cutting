@@ -36,8 +36,16 @@
 .size-list button { width:34px; height:40px; border:0; font-size:1.25rem; background:transparent; color:#075f59; }
 .size-list button:disabled { opacity:.3; }
 .size-list strong { overflow-wrap:anywhere; }
-.design-fields { grid-column:1/-1; display:grid; grid-template-columns:minmax(155px, 23%) minmax(0,1fr);
-  gap:12px 24px; align-items:center; }
+.design-fields { grid-column:1/-1; display:grid; grid-template-columns:minmax(155px, 22%) repeat(2,minmax(0,1fr));
+  gap:12px 20px; align-items:center; }
+.design-picker { align-content:center; }
+.design-picker + .design-picker { border-left:1px solid #dbe3eb; padding-left:16px; }
+dialog .design-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+dialog .design-fields .repeat-picker { grid-column:1/-1; }
+@media screen and (min-width:741px) and (max-width:1100px) {
+  .design-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .design-fields .repeat-picker { grid-column:1/-1; }
+}
 .sheet-fields .design-fields { border-top:1px solid #dbe3eb; padding-top:10px; }
 .repeat-picker { position:relative; min-width:0; }
 .repeat-menu { position:absolute; inset:calc(100% + 5px) auto auto 0; z-index:5; width:max(100%,21rem);
@@ -74,12 +82,13 @@
 .design-image { display:block; width:100%; max-height:72dvh; object-fit:contain; background:#132c45; }
 .sheet-fields:has(.design-fields) { row-gap:12px; }
 .lay-field { min-width:0; }
-@media screen and (min-width:1101px) { .lay-field { grid-column:span 3; } }
+@media screen and (min-width:1101px) { .lay-field { grid-column:span 2; } }
 .balance-hint { color:var(--muted); margin:0 0 .65rem; font-size:.94rem; }
 .worksheet .balance-matrix.size-grid td:nth-last-child(2) input { min-width:14rem; text-align:left; padding-inline:.45rem; }
 .worksheet .balance-matrix.size-grid td:nth-last-child(3) input { min-width:6rem; }
 @media screen and (max-width:740px) {
-  .design-fields { grid-template-columns:minmax(0,1fr); }
+  .design-fields,dialog .design-fields { grid-template-columns:minmax(0,1fr); }
+  .design-picker + .design-picker { border-left:0; padding:10px 0 0; border-top:1px solid #dbe3eb; }
   .repeat-menu { width:100%; max-width:none; }
   .design-picker strong { flex:1 1 50%; }
   .design-buttons { flex-basis:100%; }
@@ -201,7 +210,8 @@
   .clear-sheet { font-size:.8rem; }
   .draft-tag { padding:2px 8px; font-size:.75rem; }
   .sheet-fields { grid-template-columns:repeat(2,minmax(0,1fr)); padding:12px; }
-  .sheet-fields input { padding-inline:6px; height:41px; }
+  .sheet-fields input,.sheet-fields select { padding-inline:6px; height:41px; }
+  .sheet-fields .field:has(select),.sheet-fields > .lay-field:has(input[name="lay"]) { grid-column:1/-1; }
   .sheet-line .actions .button { flex:auto; font-size:clamp(.74rem,3.45vw,.94rem); padding-inline:4px; }
   .sheet-actions .button { padding-inline:5px; font-size:clamp(.76rem,3.55vw,1rem); flex:auto; }
   .sheet-actions svg { display:none; }

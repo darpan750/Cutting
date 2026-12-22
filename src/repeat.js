@@ -1,5 +1,6 @@
 import { fieldVisible } from './model.js';
 import { shrinkages } from './worksheet.js';
+import { fabrics, fits, photoKeys, standardFit } from './design-options.js';
 
 export const lotKey = value => (value || '').trim().toUpperCase();
 
@@ -14,7 +15,7 @@ export async function findRepeatLots(client,input,current,signal) {
   // check the literal text below before offering anything for selection.
   const literal = key.replace(/[\\%_]/g,'\\$&').replaceAll('*','_');
   async function matches(prefix) {
-    const query = client.from('lots').select('lot_no,sort_no,fit,cutting_date,design_photo_id')
+    const query = client.from('lots').select('lot_no,sort_no,fit,belt_type,cutting_date,design_photo_id,design_photo_2_id')
       .eq('archived',false);
     if (exclude) query.neq('lot_no',exclude);
     const { data,error } = await query.like('lot_no',(prefix ? '' : '%') + literal + '%')
@@ -47,8 +48,8 @@ export function photoLoader(rpc) {
 
 const fields = {
   ...Object.fromEntries(shrinkages.map(([key,label])=>[key,label.toLowerCase()])),
-  sort_no:'sort number', fit:'fit', style_no:'style', item:'item', colour:'colour',
-  lay:'lay length', multiplier:'lay multiplier', sizes:'sizes', design_photo:'photo',
+  sort_no:'sort number', fit:'fit', belt_type:'belt type', style_no:'style', item:'item', colour:'fabric',
+  lay:'lay length', multiplier:'lay multiplier', sizes:'sizes', design_photo:'photo 1', design_photo_2:'photo 2',
 };
 const sameSizes = (a,b) => a.length === b.length && a.every((v,i) => v === b[i]);
 const regularStarted = draft => draft.rows?.some(r => r.layers || r.main || Object.values(r.counts).some(Number));
@@ -74,21 +75,30 @@ export function changeReference(draft,value) {
 }
 
 // Never carry over production activity, dates, order numbers or lot identities.
-export function repeatDetails(record,photo,settings,worksheet) {
+export function repeatDetails(record,photo,settings,worksheet,secondPhoto) {
   const { lot, colours, cuts } = record;
   const values = {};
   const notes = [];
   const add = (key,value) => {
     if (value != null && String(value).trim()) values[key] = String(value);
   };
-  for (const key of worksheet ? ['sort_no','fit'] : ['sort_no','fit','style_no','item']) {
+  for (const key of worksheet ? ['sort_no','belt_type'] : ['sort_no','belt_type','style_no','item']) {
     if (fieldVisible(settings,'lot',key)) add(key,lot[key]);
   }
+  if (lot.fit && fieldVisible(settings,'lot','fit')) {
+    const fit = standardFit(lot.fit);
+    if (fits.includes(fit)) add('fit',fit);
+    else notes.push('Previous fit '+lot.fit+'. Choose a fit from the list.');
+  }
   if (photo) values.design_photo = photo;
-  else if (!lot.design_photo_id) notes.push('No photo on this lot.');
+  if (secondPhoto) values.design_photo_2 = secondPhoto;
+  if (!photo && !secondPhoto && !lot.design_photo_id && !lot.design_photo_2_id) notes.push('No photo on this lot.');
+  if (colours.length === 1) {
+    const fabric = colours[0].name.trim().toUpperCase();
+    if (fabrics.includes(fabric)) add('colour',fabric);
+    else notes.push('Previous colour '+colours[0].name+'. Choose a fabric.');
+  } else if (colours.length > 1) notes.push('Multiple fabrics. Choose a fabric for this cutting.');
   if (worksheet) {
-    if (colours.length === 1) add('colour',colours[0].name);
-    else if (colours.length > 1) notes.push('Multiple colours. Choose one for this cutting.');
     if (fieldVisible(settings,'cut','marker_metres')) {
       const lengths = [...new Set(cuts.map(c => Number(c.marker_metres)).filter(n => n > 0))];
       if (lengths.length === 1) add('lay',lengths[0]);
@@ -123,7 +133,8 @@ export function applyRepeat(draft,details,settings,replace = false) {
     let occupied = !!current;
     if (key === 'sizes') occupied = !sameSizes(current,settings.sizes.filter(s => s.active).map(s => s.label));
     if (key === 'multiplier') occupied = current !== '2' || regularStarted(draft);
-    if (key === 'design_photo') occupied = !!current || !!draft.design_photo_id || current === null;
+    if (photoKeys.includes(key)) occupied = !!current || !!draft[key+'_id'] || current === null;
+    if (key === 'colour' && !Object.hasOwn(draft,'colour')) continue;
     if (occupied && !replace) { kept.push(fields[key]); continue; }
     if (!Object.hasOwn(repeat_auto,key)) repeat_auto[key] = { value:current };
     patch[key] = value;

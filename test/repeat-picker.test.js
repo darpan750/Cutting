@@ -28,7 +28,7 @@ test('suggestions search active lot numbers, prioritize prefixes and exclude the
   assert.deepEqual(requests[1].getAll('lot_no'),['neq.AB-2','like.%AB%']);
   assert.equal(requests[0].get('archived'),'eq.false');
   assert.equal(requests[0].get('limit'),'6');
-  assert.equal(requests[0].get('select'),'lot_no,sort_no,fit,cutting_date,design_photo_id');
+  assert.equal(requests[0].get('select'),'lot_no,sort_no,fit,belt_type,cutting_date,design_photo_id,design_photo_2_id');
 });
 
 test('six prefix hits need one query, wildcard characters are treated as literal text', async () => {

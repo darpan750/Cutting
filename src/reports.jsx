@@ -4,7 +4,7 @@ import { downloadExcel, downloadPdf } from './exports.js';
 import { dateLabel, number } from './model.js';
 import { DataTable, Empty, ErrorNotice, Field, Panel } from './ui.jsx';
 
-const modes = [['lot','By lot'],['date','By cutting date'],['colour','By colour'],['size','By size'],['total','Total production']];
+const modes = [['lot','By lot'],['date','By cutting date'],['colour','By fabric'],['size','By size'],['total','Total production']];
 
 export function Reports({ signal, lot, settings }) {
   const [filters, setFilters] = useState({ group_by:'lot', start_on:'', end_on:'', lot_filter:lot || '', colour_filter:'' });
@@ -16,7 +16,7 @@ export function Reports({ signal, lot, settings }) {
   const mode = modes.find(([id]) => id === applied.group_by)[1];
   const context = [mode, applied.start_on ? `From ${dateLabel(applied.start_on)}` : 'All start dates',
     applied.end_on ? `Through ${dateLabel(applied.end_on)}` : 'No end date',applied.lot_filter && `Lot ${applied.lot_filter.trim().toUpperCase()}`,
-    applied.colour_filter && `Colour ${applied.colour_filter.trim()}`].filter(Boolean).join(' · ');
+    applied.colour_filter && `Fabric ${applied.colour_filter.trim()}`].filter(Boolean).join(' · ');
 
   async function exportReport(download) {
     setExporting(true);
@@ -32,7 +32,7 @@ export function Reports({ signal, lot, settings }) {
       <div className="form-grid">{[
         ['group_by','Group by',{ options:modes }],['start_on','Cut date from',{ type:'date', max:filters.end_on || undefined }],
         ['end_on','Cut date to',{ type:'date', min:filters.start_on || undefined }],['lot_filter','Lot number (exact)',{ maxLength:60 }],
-        ['colour_filter','Colour (exact)',{ maxLength:100 }],
+        ['colour_filter','Fabric (exact)',{ maxLength:100 }],
       ].map(([key,label,props]) => <Field key={key} label={label} {...props} value={filters[key]} change={value => setFilters(current => ({ ...current,[key]:value }))} />)}</div>
       <button className="button primary">Run report</button>
     </form></Panel>

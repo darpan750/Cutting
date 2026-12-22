@@ -4,14 +4,15 @@ import { fieldLabel, fieldVisible, number, quantitiesForSave, roundMetres, today
 import { DataTable, Dialog, ErrorNotice, Field } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
+import { belts, choices, fabrics, fits } from './design-options.js';
 import { editDraft } from './repeat.js';
 import { designPayload, measurements } from './worksheet.js';
 
-export const entityName = { lot: 'Lot', colour: 'Colour', batch: 'Fabric batch', cut: 'Cutting entry', jobwork: 'Jobwork entry' };
+export const entityName = { lot: 'Lot', colour: 'Fabric', batch: 'Fabric batch', cut: 'Cutting entry', jobwork: 'Jobwork entry' };
 
 const lotFields = [
   ['lot_no','Lot number',{ required:true, maxLength:60 }], ['cutting_date','Cutting date',{ type:'date', required:true }],
-  ['order_no','Order / soft number'], ['style_no','Style / design number'], ['fit','Fit type'], ['item','Item'],
+  ['order_no','Order / soft number'], ['style_no','Style / design number'], ['fit','Fit'], ['belt_type','Belt Type'], ['item','Item'],
   ['party','Party / supplier'], ['sort_no','Sort number'], ['register_no','Register number'], ['cutting_master','Cutting master'],
   ['remarks','Accessories / remarks',{ type:'textarea' }],
 ];
@@ -42,10 +43,10 @@ const jobFields = [
 ];
 
 const entryFields = { lot:lotFields, batch:batchFields, cut:cutFields, jobwork:jobFields,
-  colour:[['name','Colour name',{ required:true, maxLength:100 }]] };
+  colour:[['name','Fabric',{ required:true }]] };
 
 const supplementalFields = {
-  lot:[['status','Status']], batch:[['colour_id','Colour']],
+  lot:[['status','Status']], batch:[['colour_id','Fabric']],
   cut:[['batch_id','Fabric batch'],['method','Entry method'],['size_quantities','Size quantities'],
     ['pieces','Main pieces'],['balance_pieces','Balance pieces']],
 };
@@ -56,9 +57,10 @@ export const registerFields = Object.fromEntries(Object.entries(entryFields).map
 ]]));
 
 function initialDraft(entity, row, record) {
+  if (entity==='lot' && row) return record.colours.length>1 ? {...row} : {...row,colour:record.colours[0]?.name || ''};
   if (row) return { ...row, quantities: Object.fromEntries((row.quantities || []).map(quantity => [quantity.size_id,quantity])) };
   const defaults = {
-    lot: { cutting_date:today() }, colour: { name:'' }, batch: {},
+    lot: { cutting_date:today(),colour:'' }, colour: { name:'' }, batch: {},
     cut: { cut_on:record?.lot.cutting_date || today(), method:'actual', main_used:0, balance_used:0, waste_metres:0, quantities:{} },
     jobwork: { issued_on:today(), received:0, damaged:0, rate:0 },
   };
@@ -135,6 +137,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
       }
       if (!lot) throw new Error('Lot number is required.');
       if (entity === 'lot' && !confirmOnly) {
+        if (draft.colour && draft.colour !== record?.colours[0]?.name) payload.fabric_name = draft.colour;
         Object.assign(payload,designPayload(draft,lot));
         await rpc('save_lot_details',{ lot,expected:baseRevision ?? null,payload });
       } else if (rollExtras && operation === 'update') await rpc('edit_roll',{ lot,expected:baseRevision,payload });
@@ -162,8 +165,11 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
           <div className="form-grid">
             {entity === 'lot' && <DesignFields {...{ draft,settings,working,setWorking }}
               update={changes => setDraft(current => editDraft(current,changes))}/>}
-            {entity === 'batch' && <Field label={labelFor('colour_id','Colour')} required value={draft.colour_id} change={value => setValue('colour_id',value)} options={[
-              ['', 'Select colour'], ...record.colours.map(colour => [colour.id,colour.name]),
+            {entity === 'lot' && Object.hasOwn(draft,'colour') && <Field label={fieldLabel(book,'colour','name','Fabric')}
+              required={!!record?.colours.length} value={draft.colour} change={value=>setValue('colour',value)}
+              options={choices(fabrics,'Select fabric',record?.colours[0]?.name)}/>}
+            {entity === 'batch' && <Field label={labelFor('colour_id','Fabric')} required value={draft.colour_id} change={value => setValue('colour_id',value)} options={[
+              ['', 'Select fabric'], ...record.colours.map(colour => [colour.id,colour.name]),
             ]} />}
             {entity === 'cut' && <>
               <Field label={labelFor('batch_id','Fabric batch')} required value={draft.batch_id} change={value => setValue('batch_id',value)} options={[
@@ -179,6 +185,8 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
                 change={value=>setRollEdits({ ...rollEdits,[draft.batch_id]:{ ...dimensions,[key]:value===''?null:value } })}/>)}
             {fields.filter(([key]) => (isVisible(key) || (balanceOnly && key === 'remarks')) && (!balanceOnly || ['cut_on','balance_used','remarks'].includes(key))).map(([key,label,attributes]) => <Field key={key} label={balanceOnly && key === 'remarks' ? 'Balance details' : labelFor(key,label)} maxLength={key === 'remarks' ? 4000 : 250}
               {...attributes} {...(key === 'layers' && draft.method === 'ratio' ? { required:true, min:1 } : {})}
+              options={key==='fit' ? choices(fits,'Select fit',row?.fit) : key==='belt_type' ? choices(belts,'Select belt') :
+                entity==='colour' && key==='name' ? choices(fabrics,'Select fabric',row?.name) : attributes?.options}
               value={draft[key]} change={value => setValue(key,value)} readOnly={key === 'lot_no' && !!row} />)}
             {rollExtras && [['p_count','P (Parts)',integer],['sample_metres','Sample used (m)',decimal],['other_metres','Other (m)',decimal]]
               .map(([key,label,props]) => <Field key={key} label={label} {...props} value={draft[key]} change={value => setValue(key,value)}/>)}

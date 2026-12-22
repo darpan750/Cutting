@@ -106,7 +106,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.equal((await record('A-100')).lot.fit,'Straight');
 
     const draft = blankSheet(settings);
-    Object.assign(draft,{ lot_no:'new-1',colour:'Black',lay:'3.65',sizes:['28','XL'] });
+    Object.assign(draft,{ lot_no:'new-1',colour:'LYCRA',lay:'3.65',sizes:['28','XL'] });
     Object.assign(draft.rolls[0],{ bale:'513',metres:'100',sample:'2.34',other:'2',p:'2' });
     draft.rows[0].counts = { '28':5,XL:5 };
     Object.assign(draft.balances[0],{ size:'XL',pieces:'10',metres:'7',details:'Short length' });
@@ -117,7 +117,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await login(staff);
     const parts = blankSheet(settings);
     const extra = blankSheet(settings);
-    Object.assign(extra,{ lot_no:'extra-1',sizes:['28','30'],lay:'3',colour:'Blue' });
+    Object.assign(extra,{ lot_no:'extra-1',sizes:['28','30'],lay:'3',colour:'LINEN' });
     Object.assign(extra.rolls[0],{ bale:'A',metres:'50' });
     extra.rows[0].counts = { 28:2,30:2 };
     extra.balance_sizes=['14','42'];
@@ -133,7 +133,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).pieces,8);
     assert.equal(reconcile(extraRecord.batches,extraRecord.cuts).balance,0.7);
     assert.deepEqual(parts.sizes,['14','16','18','20','22','24','26','28','30','32','34','36','38','40','42']);
-    Object.assign(parts,{ lot_no:'parts-1',colour:'Blue',shrink_length:'3.5',shrink_width:'0' },addRoll(parts));
+    Object.assign(parts,{ lot_no:'parts-1',colour:'LINEN',shrink_length:'3.5',shrink_width:'0' },addRoll(parts));
     Object.assign(parts,setParts(parts,parts.rolls[0].id,'2'));
     parts.rolls.forEach((r,i) => Object.assign(r,{ bale:'B' + i, metres:'100',width_inches:i?'61.75':'59.25' }));
     parts.rows.forEach((r,i) => { r.counts = { 14:String(i+1),42:'1' }; });
@@ -184,7 +184,48 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     const details = (key,ver,payload) => database.query('select public.save_lot_details($1,$2,$3)',[key,ver,JSON.stringify(payload)]);
     const photo = async (lot,id) => (await database.query('select public.design_photo($1,$2) as jpeg',[lot,id])).rows[0].jpeg;
     const bytes = Buffer.from('ffd8ffe000104a46494600ffd9','hex').toString('base64');
+    await saveDesign({...sheet,lot:'LEGACY',colour:'Blue',fit:'Wide Leg',design_photo:bytes});
+    const legacy = await record('LEGACY');
+    await database.exec('reset role');
+    await database.exec(await readFile(new URL('../supabase/migrations/202612220002_design_options.sql',import.meta.url),'utf8'));
+    await login(admin);
+    const upgraded = await record('LEGACY');
+    assert.deepEqual(upgraded,{...legacy,lot:{...legacy.lot,belt_type:'',design_photo_2_id:null}});
+    assert.equal(await photo('LEGACY',legacy.lot.design_photo_id),bytes);
+    assert.equal((await record('A-100')).colours[0].name,'Navy');
+    const secondBytes = Buffer.from('ffd8ffe000104a46494601ffd9','hex').toString('base64');
     const design = { ...sheet,lot:'R-01',repeat_lot_no:' paper-85 ',design_photo:bytes };
+    const pair = { ...design,lot:'TWIN',design_photo_2:secondBytes,colour:'NON LYCRA',fit:'SUPER WIDE LEG',belt_type:'3/4 ELASTIC' };
+    await assert.rejects(saveDesign({...pair,design_photo_2:'invalid'}),/JPEG/);
+    await assert.rejects(saveDesign({...pair,belt_type:'INVALID'}),{code:'23514'});
+    await assert.rejects(saveDesign({...pair,colour:'Blue'}),/fabric/);
+    assert.equal(await record('TWIN'),null);
+    await saveDesign(pair);
+    const twin = await record('TWIN');
+    assert.equal(twin.lot.belt_type,'3/4 ELASTIC');
+    assert.equal(twin.lot.fit,'SUPER WIDE LEG');
+    assert.equal(twin.colours[0].name,'NON LYCRA');
+    assert.equal(await photo('TWIN',twin.lot.design_photo_id),bytes);
+    assert.equal(await photo('TWIN',twin.lot.design_photo_2_id),secondBytes);
+    const byFabric=async value=>(await database.query("select public.lot_search('TWIN',null,null,'',$1,'',0) as data",[value])).rows[0].data;
+    assert.equal((await byFabric('LYCRA')).count,0);
+    assert.equal((await byFabric('NON LYCRA')).rows[0].fabrics,'NON LYCRA');
+    assert.ok(!JSON.stringify((await database.query("select * from public.audit_history where lot_no='TWIN'")).rows).includes(secondBytes));
+    await login(viewer);
+    assert.equal(await photo('TWIN',twin.lot.design_photo_2_id),null);
+    await login(admin);
+    await details('TWIN',twin.lot.revision,{design_photo:null,fabric_name:'LINEN',belt_type:'FIX BELT'});
+    const single=await record('TWIN');
+    assert.equal(single.lot.design_photo_id,null);
+    assert.equal(single.lot.design_photo_2_id,twin.lot.design_photo_2_id);
+    assert.equal(single.lot.belt_type,'FIX BELT');
+    assert.equal(single.colours[0].id,twin.colours[0].id);
+    assert.equal(single.colours[0].name,'LINEN');
+    assert.equal(await photo('TWIN',twin.lot.design_photo_id),null);
+    assert.equal(await photo('TWIN',twin.lot.design_photo_2_id),secondBytes);
+    await details('TWIN',single.lot.revision,{design_photo_2:null});
+    assert.equal(await photo('TWIN',twin.lot.design_photo_2_id),null);
+    assert.equal((await database.query("select * from public.lot_photos where lot_no='TWIN'")).rows.length,0);
     await assert.rejects(saveDesign({ ...design,design_photo:'https://untrusted.invalid' }),/JPEG/);
     await assert.rejects(saveDesign({ ...design,repeat_lot_no:'r-01' }),/different repeat/);
     await assert.rejects(saveDesign({ ...design,design_photo:'/9j/' + 'A'.repeat(350000) }),/JPEG/);
@@ -227,7 +268,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
 
     // Exercise the entire lifecycle with a staff-created cutting and photo.
     await login(staff);
-    await saveDesign({ ...design,lot:'LOCK' });
+    await saveDesign({ ...design,lot:'LOCK',design_photo_2:secondBytes });
     const before = await record('LOCK');
     const measured = (revision,width) => database.query("select public.add_measured_cut('LOCK',$1,$2,$3)",[
       revision,JSON.stringify({...cut,batch_id:before.batches[0].id}),JSON.stringify({width_inches:width})
@@ -261,6 +302,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await login(viewer);
     assert.equal((await record('LOCK')).lot.remarks,'admin correction');
     assert.equal(await photo('LOCK',lockId),bytes);
+    assert.equal(await photo('LOCK',before.lot.design_photo_2_id),secondBytes);
     assert.deepEqual((await database.query('select lot_no from public.lots')).rows,[{ lot_no:'LOCK' }]);
     assert.deepEqual((await database.query('select distinct lot_no from public.cuts')).rows,[{ lot_no:'LOCK' }]);
     assert.equal((await database.query('select * from public.audit_history')).rows.length,0);

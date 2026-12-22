@@ -1,4 +1,5 @@
 import { averageMetres, reconcile, roundMetres, today } from './model.js';
+import { belts, fabrics, fits, photoKeys, standardFit } from './design-options.js';
 
 export const newRoll = () => ({ id:crypto.randomUUID(), bale:'', metres:'', width_inches:'', p:'1', sample:'', other:'' });
 export const newRow = roll => ({ id:crypto.randomUUID(), roll, counts:{}, layers:'', main:'' });
@@ -13,7 +14,7 @@ export const measurements = [layerWidth,...shrinkages];
 export function blankSheet(settings) {
   const roll = newRoll();
   return {
-    lot_no:'', repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', lay:'', multiplier:'2',
+    lot_no:'', repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', belt_type:'', lay:'', multiplier:'2',
     shrink_length:'', shrink_width:'', balance_sizes:[],
     sizes:settings.sizes.filter(s => s.active).map(s => s.label),
     rolls:[roll], rows:[newRow(roll.id)], balances:[newBalance(roll.id)],
@@ -47,7 +48,7 @@ export function upgradeDraft(sheet) {
   // Preserve the shared width from older drafts on their original rolls only.
   const { width_inches = '', ...draft } = sheet;
   const rolls = draft.rolls.map(roll => ({ width_inches,...roll }));
-  return { ...draft,rolls,balances,balance_sizes:[...columns] };
+  return { belt_type:'',...draft,fit:standardFit(draft.fit)||'',rolls,balances,balance_sizes:[...columns] };
 }
 
 export const balanceStarted = item => !!(item.size || item.pieces || item.unassigned || item.metres ||
@@ -147,7 +148,7 @@ export function designPayload(draft,lot) {
   if (ref && (ref === lot || ref.length > 60))
     throw new Error('Enter a different repeat lot number of up to 60 characters.');
   const result = { repeat_lot_no:ref };
-  if (draft.design_photo !== undefined) result.design_photo = draft.design_photo;
+  for (const key of photoKeys) if (draft[key] !== undefined) result[key] = draft[key];
   return result;
 }
 
@@ -166,7 +167,10 @@ function measurementValues(source,fields,context = '') {
 
 export function sheetPayload(sheet, settings, isAdmin) {
   const lot = sheet.lot_no.trim().toUpperCase();
-  if (!lot || !sheet.cutting_date || !sheet.colour.trim()) throw new Error('Enter the cutting number, date and colour.');
+  if (!lot || !sheet.cutting_date) throw new Error('Enter the cutting number and date.');
+  if (!fabrics.includes(sheet.colour)) throw new Error('Choose a fabric for this lot.');
+  if (sheet.fit && !fits.includes(sheet.fit)) throw new Error('Choose a fit from the list.');
+  if (sheet.belt_type && !belts.includes(sheet.belt_type)) throw new Error('Choose a belt type from the list.');
   const sizes = includeSizes([],sheet.sizes,settings.sizes,isAdmin);
   if (!sheet.sizes.length || sizes.length !== sheet.sizes.length) throw new Error('Choose your sizes first.');
   check(sheet.lay,'lay length');
@@ -237,7 +241,7 @@ export function sheetPayload(sheet, settings, isAdmin) {
   // only the extra sizes used, after the regular layer calculations are done.
   const savedSizes = includeSizes(sizes,[...balanceOnly],settings.sizes,isAdmin);
   return { lot, ...dimensions, ...designPayload(sheet,lot), cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
-    fit:sheet.fit.trim(), multiplier:Number(sheet.multiplier), sizes:savedSizes, rolls, cuts };
+    fit:sheet.fit.trim(), belt_type:sheet.belt_type || '', multiplier:Number(sheet.multiplier), sizes:savedSizes, rolls, cuts };
 }
 
 // Keep the worksheet order and include any further sizes used after creation.

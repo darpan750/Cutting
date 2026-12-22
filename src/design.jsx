@@ -3,6 +3,7 @@ import { rpc, useResource } from './api.js';
 import { Dialog, ErrorNotice } from './ui.jsx';
 import { applyRepeat, changeReference, lotKey, photoLoader, repeatDetails } from './repeat.js';
 import { RepeatPicker } from './repeat-picker.jsx';
+import { photoKeys } from './design-options.js';
 
 const prefix = 'data:image/jpeg;base64,';
 
@@ -75,20 +76,22 @@ function Camera({ close, attach }) {
   </Dialog>;
 }
 
-function Photo({ photo }) {
+function Photo({ photo, index }) {
   const [expanded,setExpanded] = useState(false);
+  const title='Design photo '+(index+1);
   return <>
-    <button type="button" className="photo-preview" aria-label="Enlarge design photo" onClick={() => setExpanded(true)}>
-      <img src={prefix + photo} alt="Design photo"/>
+    <button type="button" className="photo-preview" aria-label={'Enlarge design photo '+(index+1)} onClick={() => setExpanded(true)}>
+      <img src={prefix + photo} alt={title}/>
     </button>
-    {expanded && <Dialog title="Design photo" close={() => setExpanded(false)}>
-      <img className="design-image" src={prefix + photo} alt="Enlarged design"/>
+    {expanded && <Dialog title={title} close={() => setExpanded(false)}>
+      <img className="design-image" src={prefix + photo} alt={title}/>
     </Dialog>}
   </>;
 }
 
-export function SavedPhoto({ lot }) {
-  const { lot_no, design_photo_id } = lot;
+export function SavedPhoto({ lot, index=0 }) {
+  const { lot_no } = lot;
+  const design_photo_id = lot[photoKeys[index]+'_id'];
   const load = useCallback(async () => {
     const photo = await rpc('design_photo',{ lot:lot_no,photo_id:design_photo_id });
     if (!photo) throw new Error('Photo unavailable. Refresh the lot to see its latest design.');
@@ -96,7 +99,7 @@ export function SavedPhoto({ lot }) {
   },[lot_no,design_photo_id]);
   const { data, error, refresh } = useResource(load,design_photo_id);
   if (error) return <ErrorNotice error={error} retry={refresh}/>;
-  return data ? <Photo photo={data}/> : <span role="status">Loading photo…</span>;
+  return data ? <Photo photo={data} index={index}/> : <span role="status">Loading photo…</span>;
 }
 
 function useRepeat({ draft, settings, update, working, setWorking }) {
@@ -131,8 +134,8 @@ function useRepeat({ draft, settings, update, working, setWorking }) {
 
   // Read the latest form when the request finishes, including any manual edits
   // made while the photo was loading. Cancel obsolete requests on every change.
-  const complete = useEffectEvent((record,photo,warning) => {
-    if (record) fill(repeatDetails(record,photo,settings,!!draft.rows),false,warning);
+  const complete = useEffectEvent((record,photos,warning) => {
+    if (record) fill(repeatDetails(record,photos[0],settings,!!draft.rows,photos[1]),false,warning);
     else setLookup({ ref,message:warning,retry:true });
     setWorking(false);
   });
@@ -152,13 +155,10 @@ function useRepeat({ draft, settings, update, working, setWorking }) {
           complete(null,null,'Lot ' + ref + ' not found in the active register. You can keep it as a manual reference.');
           return;
         }
-        const id = record.lot.design_photo_id;
-        let photo;
-        if (id) {
-          try { photo = await loadPhoto(ref,id); }
-          catch { photo = null; }
-        }
-        if (!cancelled) complete(record,photo,id && !photo ? 'Could not load the photo.' : '');
+        const ids = photoKeys.map(key=>record.lot[key+'_id']);
+        const photos = await Promise.all(ids.map(id=>id ? loadPhoto(ref,id).catch(()=>null) : null));
+        const missing = ids.some((id,i)=>id && !photos[i]);
+        if (!cancelled) complete(record,photos,missing ? 'One or more photos could not be loaded.' : '');
       } catch {
         if (!cancelled) complete(null,null,'Could not look up lot ' + ref + '. Check your connection and try again.');
       }
@@ -177,40 +177,46 @@ function useRepeat({ draft, settings, update, working, setWorking }) {
   </div> };
 }
 
-export function DesignFields({ draft, settings, update, working, setWorking }) {
+function PhotoInput({ draft, update, working, setWorking, index }) {
   const gallery = useRef(null);
   const camera = useRef(null);
   const [open,setOpen] = useState(false);
   const [error,setError] = useState(null);
-  const existing = draft.design_photo === undefined && draft.design_photo_id;
-  const repeat = useRepeat({ draft,settings,update,working,setWorking });
+  const [preparing,setPreparing] = useState(false);
+  const key = photoKeys[index];
+  const existing = draft[key] === undefined && draft[key+'_id'];
+  const title = 'Design photo '+(index+1);
+  const pairAvailable = index===0 && !draft.design_photo_2 && !(draft.design_photo_2===undefined && draft.design_photo_2_id);
   function attach(photo) {
-    update({ design_photo:photo });
+    update({ [key]:photo });
     setError(null);
   }
   async function selected(event) {
     const input = event.currentTarget;
-    const file = input.files?.[0];
+    const files = Array.from(input.files || []);
     input.value = '';
-    if (!file) return;
+    if (!files.length) return;
+    if (files.length > (pairAvailable ? 2 : 1)) return setError(new Error('Choose up to two photos per lot.'));
     setError(null);
+    setPreparing(true);
     setWorking(true);
-    try { attach(await readPhoto(file)); }
+    try {
+      const first = await readPhoto(files[0]);
+      if (files.length===2) update({ design_photo:first,design_photo_2:await readPhoto(files[1]) });
+      else attach(first);
+    }
     catch (failure) { setError(failure); }
-    finally { setWorking(false); }
+    finally { setPreparing(false); setWorking(false); }
   }
   function takePhoto() {
     if ('capture' in camera.current || !navigator.mediaDevices?.getUserMedia) camera.current.click();
     else setOpen(true);
   }
-  return <div className="design-fields">
-    <RepeatPicker value={draft.repeat_lot_no} current={draft.lot_no} settings={settings} loadPhoto={repeat.loadPhoto}
-      disabled={working && !repeat.loading} search={(text,selected) => { setError(null); repeat.search(text,selected); }}/>
-    <div className="design-picker" role="group" aria-label="Design photo">
-      <strong>Design photo</strong>
-      <input hidden ref={camera} type="file" aria-label="Capture design photo" accept="image/*" capture="environment" onChange={selected}/>
-      <input hidden ref={gallery} type="file" aria-label="Upload design photo" accept="image/*" onChange={selected}/>
-      {existing ? <SavedPhoto lot={draft}/> : draft.design_photo && <Photo photo={draft.design_photo}/>}
+  return <div className="design-picker" role="group" aria-label={title}>
+      <strong>{title}</strong>
+      <input hidden ref={camera} type="file" aria-label={'Capture design photo '+(index+1)} accept="image/*" capture="environment" onChange={selected}/>
+      <input hidden ref={gallery} type="file" multiple={pairAvailable} aria-label={'Upload design photo '+(index+1)} accept="image/*" onChange={selected}/>
+      {existing ? <SavedPhoto lot={draft} index={index}/> : draft[key] && <Photo photo={draft[key]} index={index}/>}
       <div className="design-buttons">
         <button type="button" className="button" disabled={working} onClick={takePhoto}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h4L9 3h6l2 3.5h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -220,12 +226,20 @@ export function DesignFields({ draft, settings, update, working, setWorking }) {
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.7"/><path d="m3 18 5-5 3 3 5-6 5 6"/></svg>
           Gallery
         </button>
-        {(existing || draft.design_photo) && <button type="button" className="button delete" disabled={working} onClick={() => attach(null)}>Remove photo</button>}
+        {(existing || draft[key]) && <button type="button" className="button delete" disabled={working} onClick={() => attach(null)}>Remove photo</button>}
       </div>
-      {working && !repeat.loading && <span role="status">Preparing photo…</span>}
+      {preparing && <span role="status">Preparing photo…</span>}
       <ErrorNotice error={error}/>
-    </div>
+      {open && <Camera attach={attach} close={() => setOpen(false)}/>}
+  </div>;
+}
+
+export function DesignFields({ draft, settings, update, working, setWorking }) {
+  const repeat = useRepeat({ draft,settings,update,working,setWorking });
+  return <div className="design-fields">
+    <RepeatPicker value={draft.repeat_lot_no} current={draft.lot_no} settings={settings} loadPhoto={repeat.loadPhoto}
+      disabled={working && !repeat.loading} search={repeat.search}/>
+    {photoKeys.map((key,index)=><PhotoInput key={key} {...{draft,update,working,setWorking,index}}/>)}
     {repeat.feedback}
-    {open && <Camera attach={attach} close={() => setOpen(false)}/>}
   </div>;
 }

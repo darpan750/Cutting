@@ -6,7 +6,8 @@ import { Field } from './ui.jsx';
 
 function Thumbnail({ lot, loadPhoto }) {
   const [image,setImage] = useState();
-  const { lot_no,design_photo_id } = lot;
+  const { lot_no } = lot;
+  const design_photo_id = lot.design_photo_id || lot.design_photo_2_id;
   useEffect(() => {
     if (!design_photo_id) return;
     let active = true;
@@ -131,11 +132,12 @@ export function RepeatPicker({ value, current, disabled, settings, search, loadP
           const details = [
             fieldVisible(settings,'lot','sort_no') && lot.sort_no && 'Sort ' + lot.sort_no,
             fieldVisible(settings,'lot','fit') && lot.fit,
+            fieldVisible(settings,'lot','belt_type') && lot.belt_type,
             dateLabel(lot.cutting_date),
           ].filter(Boolean).join(' · ');
           return <div className="lot-match" role="option" aria-selected={selected === index}
             key={lot.lot_no} id={id + '-' + index} onClick={() => choose(lot)}>
-            <Thumbnail key={lot.design_photo_id} lot={lot} loadPhoto={loadPhoto}/>
+            <Thumbnail key={lot.design_photo_id || lot.design_photo_2_id} lot={lot} loadPhoto={loadPhoto}/>
             <div><strong>Lot {lot.lot_no}</strong><span>{details}</span></div>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6"/></svg>
           </div>;

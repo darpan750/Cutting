@@ -22,6 +22,9 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 
 10. [`supabase/migrations/202612210002_bale_width.sql`](supabase/migrations/202612210002_bale_width.sql)
 11. [`supabase/migrations/202612220001_purge_archived_lot.sql`](supabase/migrations/202612220001_purge_archived_lot.sql)
+12. [`supabase/migrations/202612220002_design_options.sql`](supabase/migrations/202612220002_design_options.sql)
+
+File 12 adds belt type and a second optional design photo. Run it before publishing the updated forms. It preserves the first photo, original fabric or colour entries and existing access policies. Both JPEGs share one row in `lot_photos`. Allow up to 512 KiB of image data per lot.
 
 File 11 enables permanent deletion from the archive for admins. Applying the migration does not delete any records. It adds a shared starting revision for new lots so that stale forms cannot change a replacement lot. Deploy the migration before the interface. Test irreversible actions with disposable records in a separate database.
 

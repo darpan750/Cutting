@@ -6,10 +6,10 @@ A mobile-first lot register with a React frontend and a Supabase PostgreSQL back
 
 ## What the register covers
 
-- Lot details, order and style references, fabric colours, batches and barcodes, inward metres, shrinkage, and fabric reconciliation.
-- Actual piece counts or ratio × layers, with separate balance pieces by size, batch, and colour. Size columns, display order, and custom fields are configurable.
+- Lot details, order and style references, fabric types, batches and barcodes, inward metres, shrinkage, and fabric reconciliation.
+- Actual piece counts or ratio × layers, with separate balance pieces by size, batch, and fabric. Size columns, display order, and custom fields are configurable.
 - Karigar jobwork issue and receive rows within each lot, including damage, pending pieces, rate, and sign-off. The lot also has a printable register with signature lines.
-- Dashboard, searchable lots, date/style/colour filters, audit history, and production reports by lot, date, colour, size, or total. Reports download as `.xlsx` and `.pdf` and can be printed.
+- Dashboard, searchable lots, date/style/fabric filters, audit history, and production reports by lot, date, fabric, size, or total. Reports download as `.xlsx` and `.pdf` and can be printed.
 - Installable PWA with shared online data. The app displays an offline notice, and saving requires connectivity. Supabase Auth persists the sign-in session on the device.
 
 ## Local setup
@@ -22,13 +22,15 @@ A mobile-first lot register with a React frontend and a Supabase PostgreSQL back
 
 ## Using the register
 
-Open **New Cutting** to record one colour and several rolls in one transaction. Cutting No. identifies the lot and stays reserved while the lot is active or archived. Enter original roll metres, P (number of parts in the cloth), metres previously used for samples, and any other use.
+Open **New Cutting** to record one fabric and several rolls in one transaction. Cutting No. identifies the lot and stays reserved while the lot is active or archived. Enter original roll metres, P (number of parts in the cloth), metres previously used for samples, and any other use.
+
+Select **Fabric** (LYCRA, NON LYCRA or LINEN), **Fit** and **Belt Type**. Fit and belt type are optional. Existing colours stay on older lots until edited. When repeating an older colour, choose the fabric for the new lot.
 
 Start typing **Repeat Lot No.** to see up to six matching active lots with their design photos. Numbers starting with your text appear first. Tap a lot or use the arrow keys and Enter to choose it. Escape closes the suggestions. Type more characters to narrow the list. Lots without a photo are still selectable.
 
-A new cutting can reuse the photo, sort number, fit, single colour, single lay length, multiplier and regular size selection. The new lot keeps its own date, rolls and quantities. You can keep your edits or choose **Use previous lot details** to replace conflicting fields. If no lot is found you can still enter a reference from a paper register. Use **Load details** to look up an existing reference on a reopened draft or in **Edit lot**. Search the Cutting Book for a lot number to find repeats.
+A new cutting can reuse both design photos, sort number, fit, belt type, single fabric, single lay length, multiplier and regular size selection. The new lot keeps its own date, rolls and quantities. You can keep your edits or choose **Use previous lot details** to replace conflicting fields. If no lot is found you can still enter a reference from a paper register. Use **Load details** to look up an existing reference on a reopened draft or in **Edit lot**. Search the Cutting Book for a lot number to find repeats.
 
-Use **Camera** to take one design photo or **Gallery** to select one from your device. Choose a supported photo of up to 25 MB. The browser saves a resized JPEG of up to 256 KiB. Tap the thumbnail to enlarge it. Choosing another photo replaces the preview. **Remove photo** clears it. Save the cutting to share it with people who can view the lot. Use **Edit lot** to change either field later. A saved draft and its photo stay on this browser until you save the cutting or clear the draft.
+Use **Camera** or **Gallery** for either design photo. When photo 2 is empty, the first Gallery picker accepts two images together. Each image can be up to 25 MB and is resized to a JPEG of up to 256 KiB. Tap either thumbnail to enlarge it. You can replace or remove either photo independently in **Edit lot**. Saving the cutting shares both images with people who can view the lot. Drafts and their photos stay on the current browser.
 
 Each new fabric roll starts with **P = 1** and one linked row in **Size-wise Cutting**. Set Parts to 2 for two rows on that bale. Two rolls with one part each give two rows. The worksheet accepts 1–250 parts per roll. Reducing Parts removes only empty rows. Clear or move any extra filled rows first. **Add Row** still lets you enter extra cuts manually. Blank cutting rows are skipped when saving.
 
@@ -42,10 +44,10 @@ Enter **Layer width** in inches separately for each bale under **Fabric Rolls**.
 
 **Save Draft** keeps one draft for the current account on this browser. **Save Cutting** saves to the shared database and clears the local draft. **Print PDF** opens the print dialog. Select Save as PDF to download. Use the top-right initials for Settings, Overview, installation and sign-out.
 
-To start a lot without cutting quantities, use **Cutting Book → Create empty lot**. You can also use the individual entry workflow for multi-colour lots, custom fields and ratio entry.
+To start a lot without cutting quantities, use **Cutting Book → Create empty lot**. You can also use the individual entry workflow for lots with multiple fabrics, custom fields and ratio entry.
 
 1. Create a lot and enter the dates and order details. Lot numbers are trimmed and stored in uppercase. The number stays fixed after creation.
-2. In the lot, add a colour, then add one or more fabric batches for that colour.
+2. In the lot, select a fabric, then add one or more rolls for that fabric.
 3. Add a cutting entry, select its batch, and enter the size quantities. For ratio entries, add layers and a ratio for each relevant size. Enter the material used in the main and balance cuts. The form can copy marker length × layers into main metres for review.
 4. Review the lot reconciliation, add jobwork and remarks, then ask an admin to select **Close lot** on the lot page. Closing requires a positive cutting quantity. Previously completed lots appear as **Closed**.
 5. Use **Print lot** for the register and **Reports** for PDFs and Excel workbooks. The report date range uses each cutting entry’s date. Lot-search date range uses the lot date. Lot search accepts dates in `YYYY-MM-DD`.
@@ -62,7 +64,7 @@ To start a lot without cutting quantities, use **Cutting Book → Create empty l
 
 Admins can open **Settings → Create login** to choose a staff or viewer login ID, name and password. Use 3–32 letters, digits, underscores or hyphens for the ID and start with a letter or digit. Enter at least 10 password characters. Share the details privately. The new employee signs in with that ID. Existing email logins keep working. Username accounts have no recovery mailbox. An admin can deactivate a lost login and create a new ID. The register does not store readable passwords.
 
-Open a lot to see the design photo, piece counts, and consumption by bale. Tap the photo to enlarge it. The information icon opens detailed measurements and notes. Use **Colours** to manage colours and **•••** for print, report and archive actions.
+Open a lot to see the design photos, piece counts, and consumption by bale. Tap the photo to enlarge it. The information icon opens detailed measurements and notes. Use **Fabrics** to manage fabrics and **•••** for print, report and archive actions.
 
 | Role | Access |
 | --- | --- |
@@ -82,7 +84,7 @@ Use **Edit lot** or **Edit** beside an entry to update it. Entries can be delete
 
 1. An admin can open an active lot and choose **••• → Archive lot**. This removes the lot from active reports and keeps its records and number.
 2. Open **Cutting Book → Archived**, then open the lot. Choose **Restore lot** to recover it.
-3. To release the number instead, choose **Permanently delete**, type the exact lot number and confirm. This cannot be undone. The register removes the lot, photo, fabric, cutting and balance quantities, jobwork and associated history. The general audit log records who deleted a lot and when, without its number or contents. Other lots keep their own data, including historical repeat numbers.
+3. To release the number instead, choose **Permanently delete**, type the exact lot number and confirm. This cannot be undone. The register removes the lot, photos, fabric, cutting and balance quantities, jobwork and associated history. The general audit log records who deleted a lot and when, without its number or contents. Other lots keep their own data, including historical repeat numbers.
 4. Open **New Cutting** to use the same number for a fresh lot.
 
 ## Checks

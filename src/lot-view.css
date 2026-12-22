@@ -14,6 +14,8 @@
 .lot-overview,.lot-view .panel { background:white; border:1px solid var(--line); margin-bottom:1rem; border-radius:14px; box-shadow:0 2px 4px #132c4505; }
 .lot-identity { display:flex; align-items:center; gap:clamp(1rem,2vw,2rem); padding:clamp(1rem,1.6vw,1.5rem); }
 .lot-photo,.attach-design { flex:none; position:relative; width:clamp(145px,15vw,196px); }
+.lot-gallery { display:flex; gap:.6rem; }
+.lot-gallery.pair .lot-photo { width:clamp(112px,12vw,175px); }
 .lot-photo .photo-preview { display:block; width:100%; padding:0; border:1px solid #d7e1ea; border-radius:10px; background:#f3f6f8; overflow:hidden; }
 .lot-photo .photo-preview img { width:100%; height:clamp(180px,17vw,222px); object-fit:contain; }
 .zoom-cue { display:grid; place-items:center; pointer-events:none; position:absolute; bottom:.5rem; right:.5rem; padding:.45rem; border-radius:.45rem; color:white; background:#132c45d9; }
@@ -89,6 +91,12 @@ dialog:has(.purge-lot) { max-width:30rem; }
   .lot-view .panel :is(th,td) { padding-inline:.57rem; }
 }
 @media screen and (max-width:700px) {
+  .lot-gallery { grid-column:2; grid-row:1; }
+  .lot-gallery.pair { grid-column:1/-1; grid-row:2; }
+  .lot-gallery.pair .lot-photo { width:calc(50% - .3rem); }
+  .lot-gallery.pair .photo-preview img { height:clamp(145px,46vw,220px); }
+  .lot-identity:has(.pair) .lot-title>div:first-child { grid-column:1/-1; }
+  .lot-identity:has(.pair) .lot-title .actions { grid-row:4; }
   .lot-identity { display:grid; grid-template-columns:minmax(0,1fr) auto; padding:.9rem; gap:1rem .65rem; }
   .lot-data,.lot-title { display:contents; }
   .lot-title>div:first-child { grid-column:1; grid-row:1; }
@@ -125,7 +133,7 @@ dialog:has(.purge-lot) { max-width:30rem; }
   .lot-identity { gap:5mm; }
   .lot-title { padding-bottom:2mm; }
   .lot-name h1 { font-size:18pt; }
-  .lot-photo { width:32mm; }
+  .lot-photo,.lot-gallery.pair .lot-photo { width:32mm; }
   .lot-photo .photo-preview img { height:38mm; }
   .lot-data .facts { grid-template-columns:repeat(4,minmax(0,1fr)); gap:2mm; padding:2mm 0 0; }
   .lot-view .facts :is(dt,dd),.lot-stats span,.lot-stats strong,.lot-stats div:first-child span { font-size:8pt; color:#111; }

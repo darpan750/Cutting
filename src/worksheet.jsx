@@ -4,6 +4,7 @@ import { fieldLabel, fieldVisible, number } from './model.js';
 import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
+import { belts, choices, fabrics, fits, photoKeys } from './design-options.js';
 import { editDraft } from './repeat.js';
 import { addRoll, blankSheet, layerWidth, maxParts, measure, shrinkages, newBalance, newRow, removeRoll, setParts, sheetPayload, upgradeDraft } from './worksheet.js';
 
@@ -104,8 +105,8 @@ function PrintSheet({ sheet, data, showWidth }) {
   return <section className="print-only print-sheet">
     <h1>Jeans Cutting Book · {sheet.lot_no || 'Draft'}</h1>
     {sheet.repeat_lot_no && <p>Repeat Lot No. {sheet.repeat_lot_no}</p>}
-    {sheet.design_photo && <img className="print-design" src={'data:image/jpeg;base64,' + sheet.design_photo} alt="Design photo"/>}
-    <p>{[sheet.cutting_date,sheet.sort_no && 'Sort ' + sheet.sort_no,sheet.colour,sheet.fit,sheet.lay && 'Lay ' + m(sheet.lay)].filter(Boolean).join(' · ')}</p>
+    {photoKeys.map((key,i)=>sheet[key] && <img key={key} className="print-design" src={'data:image/jpeg;base64,' + sheet[key]} alt={'Design photo '+(i+1)}/>)}
+    <p>{[sheet.cutting_date,sheet.sort_no && 'Sort ' + sheet.sort_no,sheet.colour && 'Fabric '+sheet.colour,sheet.fit,sheet.belt_type && 'Belt '+sheet.belt_type,sheet.lay && 'Lay ' + m(sheet.lay)].filter(Boolean).join(' · ')}</p>
     <p>{shrinkages.filter(([key])=>sheet[key] !== '' && sheet[key] != null).map(([key,label,unit])=>label+' '+sheet[key]+' '+unit).join(' · ')}</p>
     <h2>Fabric difference by bale</h2>
     <DataTable label="Print rolls" headings={['Bale No.','Parts',...(showWidth?['Layer width (in)']:[]),'Inward','Main cutting','Sample','Balance cutting','Other','Total used','Difference']}>
@@ -252,15 +253,16 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
           {field('lot_no',label('lot','lot_no','Cutting No.'),{ required:true,maxLength:60,placeholder:'Lot number' })}
           {field('cutting_date',label('lot','cutting_date','Date'),{ type:'date',required:true })}
           {show('lot','sort_no') && field('sort_no',label('lot','sort_no','Sort No.'),{ maxLength:250 })}
-          {field('colour',label('colour','name','Colour'),{ list:'colours',maxLength:100,required:true,placeholder:'Select or type' })}
-          {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ list:'fits',maxLength:250,placeholder:'Select or type' })}
-          {show('cut','marker_metres') && field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,placeholder:'0.00' })}
+          {field('colour',label('colour','name','Fabric'),{ options:choices(fabrics,'Select fabric'),required:true })}
+          {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ options:choices(fits,'Select fit') })}
+          {show('lot','belt_type') && field('belt_type',label('lot','belt_type','Belt Type'),{ options:choices(belts,'Select belt') })}
+          {show('cut','marker_metres') && <div className="lay-field">{field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,name:'lay',placeholder:'0.00' })}</div>}
           {shrinkages.map(([key,name,unit,min,max]) => show('batch',key) && <div className="lay-field" key={key}>
             {field(key,label('batch',key,name+' ('+unit+')'),{ ...decimal,min,max,step:0.01,placeholder:'0.00' })}
           </div>)}
           <DesignFields draft={sheet} {...{ settings,update,working,setWorking }}/>
-          <datalist id="colours">{['Black','Blue','Dark Blue','Grey','Indigo','Light Blue','White'].map(s => <option key={s}>{s}</option>)}</datalist>
-          <datalist id="fits">{['Wide Leg','Straight','Slim','Skinny','Relaxed','Bootcut','Regular'].map(s => <option key={s}>{s}</option>)}</datalist>
+          {sheet.colour && !fabrics.includes(sheet.colour) && <p className="repeat-feedback">Previous colour {sheet.colour}. Choose a fabric for this cutting.</p>}
+          {sheet.fit && !fits.includes(sheet.fit) && <p className="repeat-feedback">Previous fit {sheet.fit}. Select a fit or <button type="button" className="button small" onClick={()=>update({fit:''})}>Clear fit</button></p>}
         </div>
         <section className="sheet-card">
           <div className="sheet-line"><h2>Fabric Rolls</h2>

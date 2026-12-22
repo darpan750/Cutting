@@ -74,7 +74,7 @@ export function quantitiesForSave(draft, sizes) {
 }
 
 export function readableError(error) {
-  if (error.code === '23505') return 'That lot number, colour or size already exists.';
+  if (error.code === '23505') return 'That lot number, fabric or size already exists.';
   if (error.code === '23503') return 'This record is linked to another record, or the selected record no longer exists.';
   if (['23502', '23514', '22P02', '22003'].includes(error.code)) return 'Check the required fields, dates and quantity limits.';
   return error.message || 'The operation failed. Check your connection and try again.';
