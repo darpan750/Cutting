@@ -244,3 +244,13 @@ dialog .design-fields .repeat-picker { grid-column:1/-1; }
   .print-sheet p { font-size:10pt; padding:2mm 0; border-bottom:1px solid #bcc7cd; overflow-wrap:anywhere; }
   .print-sheet table { font-size:10pt; }
 }
+
+@media screen {
+  .shell:has(.addition-view) main { width:min(100%,100rem); padding:10px clamp(10px,1.3vw,21px) 0; }
+  .addition-view .roll-grid tr.saved-roll { background:#f3f6fa; color:#40556b; }
+  .addition-view .roll-grid .saved-roll td { overflow-wrap:anywhere; white-space:normal; }
+  .addition-view .sheet-fields { grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr)); }
+  .addition-view .sheet-fields .lay-field { grid-column:auto; }
+  .addition-view .sheet-fields p { grid-column:1/-1; font-size:.92rem; color:#40556b; }
+  .addition-view .sheet-summary .sheet-card { grid-template-rows:auto; }
+}

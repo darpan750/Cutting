@@ -143,3 +143,11 @@ dialog:has(.purge-lot) { max-width:30rem; }
   .lot-view .print-entry { font-size:7.5pt; padding:1.4mm; break-inside:avoid; overflow-wrap:anywhere; }
   .lot-view table:not(.register-table):has(.record-actions) tr>*:last-child { display:none; }
 }
+
+.lot-gallery:not(.pair) { flex-direction:column; }
+.add-second { display:flex; gap:.3rem; justify-content:center; align-items:center; color:var(--teal);
+  padding:.35rem; font-weight:650; font-size:.85rem; border:1px dashed #84b8b1; border-radius:8px; background:#f4faf9; }
+.add-second:hover { background:#dcf3ef; }
+@media screen and (max-width:700px) {
+  .add-second { width:clamp(80px,25vw,136px); font-size:.75rem; }
+}

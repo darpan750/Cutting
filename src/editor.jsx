@@ -4,7 +4,7 @@ import { fieldLabel, fieldVisible, number, quantitiesForSave, roundMetres, today
 import { DataTable, Dialog, ErrorNotice, Field } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
-import { belts, choices, fabrics, fits } from './design-options.js';
+import { belts, choices, fabrics, fits, previousDesign } from './design-options.js';
 import { editDraft } from './repeat.js';
 import { designPayload, measurements } from './worksheet.js';
 
@@ -94,6 +94,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
   const quantities = entity === 'cut' ? quantitiesForSave(draft,sizes) : [];
   const total = quantities.reduce((sum,quantity) => sum + quantity.pieces + quantity.balance_pieces,0);
   const balances = quantities.reduce((sum,q) => sum + q.balance_pieces,0);
+  const split = entity==='lot' && row && draft.fit===row.fit && !draft.belt_type && previousDesign(row);
   const rollExtras = entity === 'batch' && row && 'sample_metres' in row;
   const setValue = (key, value) => setDraft(current => editDraft(current,{ [key]:value }));
   const setQuantity = (id, key, value) => setDraft(current => ({ ...current, quantities: {
@@ -165,6 +166,11 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
           <div className="form-grid">
             {entity === 'lot' && <DesignFields {...{ draft,settings,working,setWorking }}
               update={changes => setDraft(current => editDraft(current,changes))}/>}
+            {split && isVisible('fit') && isVisible('belt_type') && <div className="wide">
+              <p>Previous fit: {row.fit}</p>
+              <button type="button" className="button small" onClick={()=>setDraft(current=>editDraft(current,split))}>Use {split.fit} and {split.belt_type}</button>
+            </div>}
+            {entity==='lot' && draft.colour && !fabrics.includes(draft.colour) && <p className="wide">Previous colour: {draft.colour}. Choose the fabric below to update all rolls on this lot.</p>}
             {entity === 'lot' && Object.hasOwn(draft,'colour') && <Field label={fieldLabel(book,'colour','name','Fabric')}
               required={!!record?.colours.length} value={draft.colour} change={value=>setValue('colour',value)}
               options={choices(fabrics,'Select fabric',record?.colours[0]?.name)}/>}

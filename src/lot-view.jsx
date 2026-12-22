@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SavedPhoto } from './design.jsx';
-import { fabrics, photoKeys } from './design-options.js';
+import { fabrics, photoKeys, previousDesign } from './design-options.js';
 import { lotSizes, shrinkages } from './worksheet.js';
 import { dateLabel, fieldLabel, fieldVisible, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
 import { DataTable, Dialog, Empty, FabricDifference, Facts, Panel, metres } from './ui.jsx';
@@ -46,11 +46,13 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
       rows.map(b=>b.batch_no+' · '+format(b[key])).join('\n')];
   });
   const edit = () => open({ entity:'lot',row:lot });
+  const previous = previousDesign(lot);
   const facts = [
     ...visibleFacts(settings,'lot',[['sort_no','Sort no.',lot.sort_no],['style_no','Style',lot.style_no]]),
-    [fieldLabel(settings,'colour','name','Fabric'),colours.filter(c=>fabrics.includes(c.name)).map(c=>c.name).join(', ')],
+    [fieldLabel(settings,'colour','name','Fabric'),colours.filter(c=>fabrics.includes(c.name)).map(c=>c.name).join(', ') || 'Not set'],
     ['Original colour',colours.filter(c=>!fabrics.includes(c.name)).map(c=>c.name).join(', ')],
-    ...visibleFacts(settings,'lot',[['fit','Fit',lot.fit],['belt_type','Belt Type',lot.belt_type]]),
+    ...visibleFacts(settings,'lot',[['fit','Fit',previous?.fit || lot.fit || 'Not set'],['belt_type','Belt Type',lot.belt_type || (previous ? previous.belt_type+' (suggested)' : 'Not set')]]),
+    ...visibleFacts(settings,'lot',[['fit','Previous fit',previous && lot.fit]]),
     ['Repeat lot',lot.repeat_lot_no],
     ...(fieldVisible(settings,'cut','marker_metres') && markers.length ? [[fieldLabel(settings,'cut','marker_metres','Lay length'),markers.map(number).join(' / ')+' m']] : []),
     ...dimensions,['Lay multiplier','× '+lot.lay_multiplier],
@@ -69,7 +71,8 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
         {photos.length ? <div className={'lot-gallery'+(photos.length===2?' pair':'')}>
           {photoKeys.map((key,index)=>lot[key+'_id'] && <div className="lot-photo" key={key}>
             <SavedPhoto lot={lot} index={index}/><span className="zoom-cue no-print"><Icon name="expand"/></span>
-          </div>)}</div>
+          </div>)}
+          {canWrite && photos.length===1 && <button type="button" className="add-second no-print" onClick={edit}><Icon name="add"/>Add second photo</button>}</div>
           : canWrite && <button type="button" className="attach-design no-print" onClick={edit}><Icon name="photo"/>Add photo</button>}
         <div className="lot-data">
           <div className="lot-title">
@@ -150,7 +153,7 @@ export function Fabric({ record, settings, permissions, summary }) {
         column('metres','Inward m'),'Sample m','Other m','Main m','Balance m','Waste m','Used m','Difference','Avg m/pc',...(canWrite?['Actions']:[])]}>
         <tbody>{batches.map(batch=><tr key={batch.id}>
           <th scope="row">{batch.batch_no}<ExtraInfo title={'Bale '+batch.batch_no} rows={details(batch)}/></th>
-          <td>{colours.find(c=>c.id===batch.colour_id)?.name}</td><td>{batch.p_count??'—'}</td>
+          <td>{fabricDescription(colours.find(c=>c.id===batch.colour_id)?.name)}</td><td>{batch.p_count??'—'}</td>
           {showWidth && <td>{batch.width_inches==null?'—':number(batch.width_inches)}</td>}
           <td>{number(batch.metres)}</td><td>{number(batch.sample_metres)}</td><td>{number(batch.other_metres)}</td>
           {usage(reconcile([batch],cuts.filter(c=>c.batch_id===batch.id)))}
@@ -167,9 +170,13 @@ export function Fabric({ record, settings, permissions, summary }) {
   </Panel>;
 }
 
+function fabricDescription(value) {
+  return fabrics.includes(value) ? value : value ? 'Not set · colour '+value : 'Not set';
+}
+
 function cutLabel(record,cut) {
   const batch = record.batches.find(b=>b.id===cut.batch_id);
-  return [batch?.batch_no,record.colours.find(c=>c.id===batch?.colour_id)?.name].filter(Boolean).join(' · ');
+  return [batch?.batch_no,fabricDescription(record.colours.find(c=>c.id===batch?.colour_id)?.name)].filter(Boolean).join(' · ');
 }
 
 function cutFacts(cut,settings) {
@@ -219,7 +226,8 @@ export function Cutting({ record,settings,permissions,summary }) {
       <td>{number(summary.main)}</td><td>{number(summary.mainPieces)}</td>{canWrite && <td/>}</tr></tfoot>
   </DataTable>;
   return <Panel title="Size-wise cutting" actions={canWrite &&
-    <button type="button" className="button small secondary" disabled={!record.batches.length} onClick={()=>open({entity:'cut'})}><Icon name="add"/>Add cutting entry</button>}>
+    <><button type="button" className="button small" disabled={!record.batches.length} onClick={()=>open({entity:'cut',advanced:true})}>Advanced entry</button>
+    <button type="button" className="button small secondary" disabled={!record.batches.length} onClick={()=>open({entity:'cut'})}><Icon name="add"/>Add cutting entry</button></>}>
     {!main.length ? <Empty>No regular cutting entries.</Empty> : <>
       <div className={sizes.length>10?'no-print':''}>{grid(sizes)}</div>
       {sizes.length>10 && <div className="print-only">{Array.from({length:Math.ceil(sizes.length/10)},(_,i)=>

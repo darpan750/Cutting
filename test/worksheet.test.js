@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyRepeat, changeReference, editDraft, repeatDetails } from '../src/repeat.js';
-import { balanceSizes, upgradeDraft } from '../src/worksheet.js';
+import { previousDesign } from '../src/design-options.js';
+import { additionSheet, balanceSizes, upgradeDraft } from '../src/worksheet.js';
 import { addRoll, blankSheet, includeSizes, lotSizes, measure, newBalance, newRoll, newRow, removeRoll, setParts, sheetPayload } from '../src/worksheet.js';
 
 const sizes = ['24','26','28','30','32','34','36','38','40'];
@@ -296,4 +297,20 @@ test('unequal quantities need explicit layers or measured metres, and invalid ba
   sheet.balances = [];
   sheet.rolls[1].bale = '513';
   assert.throws(() => sheetPayload(sheet,settings,true),/once/);
+});
+
+test('legacy fit suggestions leave saved fields intact and never replace an explicit belt',()=>{
+  const old = { fit:'STRAIGHT FIT /ROUND',belt_type:'' };
+  assert.deepEqual(previousDesign(old),{fit:'STRAIGHT FIT',belt_type:'ROUND ELASTIC'});
+  assert.equal(old.belt_type,'');
+  assert.equal(previousDesign({...old,belt_type:'FIX BELT'}),null);
+  assert.equal(previousDesign({fit:'WIDE LEG/UNKNOWN'}),null);
+});
+
+test('saved bales offer outstanding parts without copying old quantities',()=>{
+  const record = {lot:{lot_no:'4620'},colours:[],batches:[{id:'a',p_count:2},{id:'b',p_count:2}],
+    cuts:[{batch_id:'a',quantities:[{pieces:1,balance_pieces:0}]},{batch_id:'b',quantities:[{pieces:0,balance_pieces:2}]}]};
+  const addition = additionSheet(record,settings,false);
+  assert.deepEqual(addition.rows.map(r=>r.roll),['a','b','b']);
+  assert.equal(measure(addition).pieces,0);
 });

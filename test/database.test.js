@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { addRoll, blankSheet, setParts, sheetPayload } from '../src/worksheet.js';
+import { additionSheet, projectedTotals, measure, addRoll, blankSheet, setParts, sheetPayload } from '../src/worksheet.js';
 import { reconcile } from '../src/model.js';
 
 const admin = '00000000-0000-4000-8000-000000000001';
@@ -188,6 +188,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     const legacy = await record('LEGACY');
     await database.exec('reset role');
     await database.exec(await readFile(new URL('../supabase/migrations/202612220002_design_options.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612220003_append_cutting.sql',import.meta.url),'utf8'));
     await login(admin);
     const upgraded = await record('LEGACY');
     assert.deepEqual(upgraded,{...legacy,lot:{...legacy.lot,belt_type:'',design_photo_2_id:null}});
@@ -414,6 +415,59 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await login(employee);
     assert.equal((await database.query('select public.my_role() as role')).rows[0].role,'staff');
     await assert.rejects(database.query("update public.members set role='admin'"),{ code:'42501' });
+
+    {
+      // A saved worksheet can receive rolls only, cuts only, or both in one transaction.
+      await login(admin);
+      const append = (payload,rev)=>database.query('select public.append_cutting_sheet($1,$2)',[JSON.stringify(payload),rev]);
+      await saveDesign({...pair,lot:'APPEND'});
+      const start = await record('APPEND');
+      const add = additionSheet(start,settings,true,{ sizes:['28','30'],lay:'2' });
+      Object.assign(add.rolls.at(-1),{ bale:'B2',metres:'55',sample:'1',width_inches:'52' });
+      const rollOnly = sheetPayload(add,settings,true,true);
+      assert.equal(rollOnly.rolls.length,1);
+      assert.equal(rollOnly.cuts.length,0);
+      Object.assign(add,setParts(add,add.rolls.at(-1).id,2));
+      add.rows[0].counts = {28:5,30:5};
+      add.rows[1].counts = {28:2,30:2};
+      add.balance_sizes = ['42'];
+      Object.assign(add.balances[0],{roll:start.batches[0].id,counts:{42:3},metres:'1.1'});
+      const addData = sheetPayload(add,settings,true,true);
+      const bad = structuredClone(addData);
+      bad.cuts.at(-1).roll=crypto.randomUUID();
+      await assert.rejects(append(bad,start.lot.revision),/Check the bale/);
+      assert.deepEqual(await record('APPEND'),start);
+      await login(staff);
+      await append(addData,start.lot.revision);
+      await assert.rejects(append(addData,start.lot.revision),{code:'40001'});
+      const after = await record('APPEND');
+      assert.equal(after.batches.length,start.batches.length+1);
+      assert.equal(after.batches.find(b=>b.batch_no==='B2').p_count,2);
+      assert.equal(after.cuts.length,start.cuts.length+3);
+      assert.equal(after.lot.design_photo_2_id,start.lot.design_photo_2_id);
+      const predicted = projectedTotals(measure(add)), actual = reconcile(after.batches,after.cuts);
+      for(const key of ['main','balance','pieces','average','remaining']) assert.equal(predicted[key],actual[key]);
+      const cut = additionSheet(after,settings,false);
+      cut.rows[0].counts = {28:1};
+      const onlyCut = sheetPayload(cut,settings,false,true);
+      assert.equal(onlyCut.rolls.length,0);
+      await append(onlyCut,after.lot.revision);
+      rollOnly.rolls[0].bale='B3';
+      await append(rollOnly,(await record('APPEND')).lot.revision);
+      await login(admin);
+      const closedRev = await change('APPEND',(await record('APPEND')).lot.revision,'lot','update',{status:'complete'});
+      for (const id of [viewer,staff]) {
+        await login(id);
+        await assert.rejects(append(onlyCut,closedRev),{code:'42501'});
+      }
+      await login(admin);
+      await append(onlyCut,closedRev);
+      assert.equal((await record('APPEND')).lot.status,'complete');
+      for(let i=28;i>=1;i--) await change('SORT-'+i,null,'lot','create',input);
+      await change('SORT-12',(await record('SORT-12')).lot.revision,'lot','update',{sort_no:'edited'});
+      const sorted=async page=>(await database.query("select public.lot_search('SORT-',null,null,'','','',$1) as result",[page])).rows[0].result.rows;
+      assert.deepEqual([...(await sorted(0)),...(await sorted(1))].map(l=>l.lot_no),Array.from({length:28},(_,i)=>'SORT-'+(i+1)));
+    }
   } finally {
     await database.close();
   }

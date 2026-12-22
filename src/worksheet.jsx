@@ -5,8 +5,8 @@ import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } 
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
 import { belts, choices, fabrics, fits, photoKeys } from './design-options.js';
-import { editDraft } from './repeat.js';
-import { addRoll, blankSheet, layerWidth, maxParts, measure, shrinkages, newBalance, newRow, removeRoll, setParts, sheetPayload, upgradeDraft } from './worksheet.js';
+import { editDraft, repeatDetails } from './repeat.js';
+import { additionSheet, projectedTotals, addRoll, blankSheet, layerWidth, maxParts, measure, shrinkages, newBalance, newRow, removeRoll, setParts, sheetPayload, upgradeDraft } from './worksheet.js';
 
 const decimal = { type:'number', inputMode:'decimal', min:0, step:0.001, max:100000000 };
 const integer = { ...decimal, inputMode:'numeric', step:1 };
@@ -64,38 +64,41 @@ function BaleDifferences({ data }) {
     <div className="bale-line bale-head"><span>Bale No.</span><span>Inward − used</span><span>Difference</span></div>
     {data.rolls.map((r,i) => <div className="bale-line" key={r.id}>
       <b>{baleLabel(r,i)}</b>
-      <span>{r.metres ? m(r.metres) + ' − ' + m(r.used) : 'Enter metres'}</span>
+      <span>{r.metres ? m(r.metres) + ' − ' + m(r.used) + (r.prior?.waste ? ' − '+m(r.prior.waste)+' waste' : '') : 'Enter metres'}</span>
       {r.metres ? <FabricDifference value={r.remaining}/> : <span>—</span>}
     </div>)}
     <div className="bale-line bale-net"><b>Lot net</b>
-      <span>{m(data.inward)} − {m(data.consumed)}</span>
+      <span>{m(data.inward)} − {m(data.consumed)}{data.waste ? ' − '+m(data.waste)+' waste' : ''}</span>
       {data.rolls.every(r => r.metres) ? <strong>{m(data.remaining)}</strong> : <span>—</span>}
     </div>
   </section>;
 }
 
-function Summary({ sheet, data, update }) {
+function Summary({ sheet, data, update, append }) {
+  const totals = append ? projectedTotals(data) : data;
   const automatic = sheet.rows.every(r => r.main === '');
   return <div className="sheet-summary">
     <section className="sheet-card">
-      <h2>Fabric Consumption</h2>
+      <h2>{append ? 'Lot fabric consumption' : 'Fabric Consumption'}</h2>
       <div><span>Main cutting</span>
-        <label className="factor">{automatic ? number(sheet.lay) + ' × ' + number(data.layers) + ' ×' : 'Auto rows ×'}
-          <Cell label="Lay multiplier" {...integer} min={1} max={100} required value={sheet.multiplier} change={v => update({ multiplier:v })}/></label>
-        <span>{m(data.main)}</span></div>
+        <label className="factor">{append ? 'Lay multiplier' : automatic ? number(sheet.lay) + ' × ' + number(data.layers) + ' ×' : 'Auto rows ×'}
+          <Cell label="Lay multiplier" {...integer} min={1} max={100} required readOnly={!!append?.lot.lay_multiplier} value={sheet.multiplier} change={v => update({ multiplier:v })}/></label>
+        <span>{m(totals.main)}</span></div>
       <div><span>Sample used</span><span>{m(data.sample)}</span></div>
-      <div><span>Balance cutting</span><span>{m(data.balance)}</span></div>
+      <div><span>Balance cutting</span><span>{m(totals.balance)}</span></div>
       <div><span>Other</span><span>{m(data.other)}</span></div>
       <div className="result"><span>Total consumed</span><strong>{m(data.consumed)}</strong></div>
     </section>
     <section className="sheet-card">
-      <h2>Cutting Summary</h2>
-      <div><span>Regular pieces</span><span>{number(data.mainPieces)}</span></div>
-      <div><span>Balance pieces</span><span>{number(data.balancePieces)}</span></div>
+      <h2>{append ? 'Lot after saving' : 'Cutting Summary'}</h2>
+      {append && <div><span>New pieces</span><strong>+{number(data.pieces)}</strong></div>}
+      {totals.waste>0 && <div><span>Waste</span><span>{m(totals.waste)}</span></div>}
+      <div><span>Regular pieces</span><span>{number(totals.mainPieces)}</span></div>
+      <div><span>Balance pieces</span><span>{number(totals.balancePieces)}</span></div>
       <BaleDifferences data={data}/>
-      <div><span>Average</span><small>{m(data.inward)} ÷ {qty(data.pieces)}</small>
-        <strong>{data.average === null ? '—' : data.average.toFixed(3) + ' m/pc'}</strong></div>
-      <div className="result grand" aria-live="polite"><span>Total cutting</span><strong>{qty(data.pieces)}</strong></div>
+      <div><span>Average</span><small>{m(totals.inward)} ÷ {qty(totals.pieces)}</small>
+        <strong>{totals.average === null ? '—' : totals.average.toFixed(3) + ' m/pc'}</strong></div>
+      <div className="result grand" aria-live="polite"><span>Total cutting</span><strong>{qty(totals.pieces)}</strong></div>
     </section>
   </div>;
 }
@@ -143,9 +146,14 @@ function readDraft(key,settings) {
   return { sheet:blankSheet(settings) };
 }
 
-export function CuttingSheet({ settings, userId, isAdmin, saved }) {
+export function CuttingSheet({ settings, userId, isAdmin, saved, record, addingRoll, stale, closeAddition }) {
   const key = 'cutting-sheet:v1:' + userId;
-  const [initial] = useState(() => readDraft(key,settings));
+  const [initial] = useState(() => {
+    if (!record) return readDraft(key,settings);
+    const { lay,sizes,shrink_length,shrink_width } = repeatDetails(record,null,settings,true).values;
+    const defaults = Object.fromEntries(Object.entries({lay,sizes,shrink_length,shrink_width}).filter(([,v])=>v!=null));
+    return { sheet:additionSheet(record,settings,addingRoll,defaults) };
+  });
   const [sheet, setSheet] = useState(initial.sheet);
   const [baseline,setBaseline] = useState(initial.sheet);
   const [stored, setStored] = useState(initial.saved ? initial.sheet : null);
@@ -156,6 +164,10 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   const [working,setWorking] = useState(false);
   const notice = useRef(null);
   const data = measure(sheet);
+  const newRolls = sheet.rolls.filter(r=>!r.prior);
+  function cancel() {
+    if (!dirty || window.confirm('Discard these additions and return to the lot?')) closeAddition();
+  }
   const close = () => setModal('');
   const update = changes => { setSheet(prev => editDraft(prev,changes)); setError(null); setMessage(''); };
   const change = (list,id,patch) => update({ [list]:sheet[list].map(r => r.id === id ? { ...r,...patch } : r) });
@@ -210,16 +222,21 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
   }
   async function submit(e) {
     e.preventDefault();
-    if (busy || working) return;
+    if (busy || working || stale) return;
     setError(null);
     try {
-      const payload = sheetPayload(sheet,settings,isAdmin);
-      const shortages = data.rolls.filter(r => r.remaining < 0);
+      const payload = sheetPayload(sheet,settings,isAdmin,!!record);
+      const shortages = data.rolls.filter(r => r.remaining < 0 && (!r.prior || r.main || r.balance));
       if (shortages.length) {
         const details = shortages.map(r => r.bale.trim() + ' — ' + m(r.used) + ' used, ' + m(r.metres) + ' inward, ' + m(-r.remaining) + ' short');
         if (!window.confirm('Check fabric usage by bale.\n\n' + details.join('\n') + '\n\nSave with this shortage?')) return;
       }
       setBusy(true);
+      if (record) {
+        await rpc('append_cutting_sheet',{ sheet:payload,expected:record.lot.revision });
+        saved(payload.lot,'Lot '+payload.lot+' updated. Added '+newRolls.length+' rolls and '+qty(data.pieces)+'.');
+        return;
+      }
       const lot = await rpc('save_cutting_design',{ sheet:payload });
       let text = 'Cutting saved.';
       try { localStorage.removeItem(key); } catch { text += ' Clear the local draft before starting another cutting.'; }
@@ -243,24 +260,35 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
     ['p','Parts',{},'P (Parts)'],['sample','Sample used',decimal,'Sample used (m)'],['other','Other',decimal,'Other (m)']
   ];
   return <>
-    <PrintSheet sheet={sheet} data={data} showWidth={showWidth}/>
+    {!record && <PrintSheet sheet={sheet} data={data} showWidth={showWidth}/>}
     <form className="worksheet no-print" onSubmit={submit}>
-      <div className="sheet-heading"><h1>New Cutting</h1><span className="draft-tag">{sheet === stored ? 'Draft saved' : 'Draft'}</span>
-        {(stored || dirty) && <button type="button" className="clear-sheet" onClick={reset} disabled={busy || working}>Clear sheet</button>}</div>
+      {record ? <div className="sheet-heading">
+        <h1>{addingRoll ? 'Add roll' : 'Add cutting entry'}</h1><span className="draft-tag">Lot {record.lot.lot_no}</span>
+        <button type="button" className="clear-sheet" disabled={busy} onClick={cancel}>Back to lot</button>
+      </div> : <div className="sheet-heading"><h1>New Cutting</h1><span className="draft-tag">{sheet === stored ? 'Draft saved' : 'Draft'}</span>
+        {(stored || dirty) && <button type="button" className="clear-sheet" onClick={reset} disabled={busy || working}>Clear sheet</button>}</div>}
       <div ref={notice}><ErrorNotice error={error}/></div>
-      <fieldset disabled={busy}>
+      {stale && <p role="alert" className="notice error">This lot changed or was closed. Copy any new values and reopen it before saving.</p>}
+      <fieldset disabled={busy || stale}>
         <div className="sheet-card sheet-fields">
+          {record ? <>
+            {field('cutting_date',label('cut','cut_on','Cut date'),{ type:'date',required:true })}
+            {newRolls.length>0 && field('fabric_id','Fabric for new rolls',{ required:true,
+              options:[['','Select fabric'],...record.colours.map(c=>[c.id,fabrics.includes(c.name)?c.name:c.name+' (previous colour)'])] })}
+          </> : <>
           {field('lot_no',label('lot','lot_no','Cutting No.'),{ required:true,maxLength:60,placeholder:'Lot number' })}
           {field('cutting_date',label('lot','cutting_date','Date'),{ type:'date',required:true })}
           {show('lot','sort_no') && field('sort_no',label('lot','sort_no','Sort No.'),{ maxLength:250 })}
           {field('colour',label('colour','name','Fabric'),{ options:choices(fabrics,'Select fabric'),required:true })}
           {show('lot','fit') && field('fit',label('lot','fit','Fit'),{ options:choices(fits,'Select fit') })}
           {show('lot','belt_type') && field('belt_type',label('lot','belt_type','Belt Type'),{ options:choices(belts,'Select belt') })}
+          </>}
           {show('cut','marker_metres') && <div className="lay-field">{field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,name:'lay',placeholder:'0.00' })}</div>}
-          {shrinkages.map(([key,name,unit,min,max]) => show('batch',key) && <div className="lay-field" key={key}>
+          {newRolls.length>0 && shrinkages.map(([key,name,unit,min,max]) => show('batch',key) && <div className="lay-field" key={key}>
             {field(key,label('batch',key,name+' ('+unit+')'),{ ...decimal,min,max,step:0.01,placeholder:'0.00' })}
           </div>)}
-          <DesignFields draft={sheet} {...{ settings,update,working,setWorking }}/>
+          {record ? <p>Saved rolls are shaded. Enter only new quantities below. {newRolls.length>0 && 'Shrinkage applies to new rolls only. You can save rolls before entering pieces.'}</p>
+            : <DesignFields draft={sheet} {...{ settings,update,working,setWorking }}/>}
           {sheet.colour && !fabrics.includes(sheet.colour) && <p className="repeat-feedback">Previous colour {sheet.colour}. Choose a fabric for this cutting.</p>}
           {sheet.fit && !fits.includes(sheet.fit) && <p className="repeat-feedback">Previous fit {sheet.fit}. Select a fit or <button type="button" className="button small" onClick={()=>update({fit:''})}>Clear fit</button></p>}
         </div>
@@ -268,7 +296,12 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
           <div className="sheet-line"><h2>Fabric Rolls</h2>
             <button className="button" type="button" onClick={() => update(addRoll(sheet))}>＋ Add Roll</button></div>
           <DataTable label="Fabric Rolls" className="roll-grid" headings={['Sr.',...rollFields.map(field=>field[3]),'Difference','']}>
-            <tbody>{data.rolls.map((r,i) => <tr key={r.id}>
+            <tbody>{data.rolls.map((r,i) => r.prior ? <tr className="saved-roll" key={r.id}>
+              <td data-label="Roll ">{i+1}</td>
+              {rollFields.map(([key,,,heading])=><td key={key} data-label={heading}>{r[key] ?? '—'}
+                {key==='bale' && record.colours.length>1 && <small> · {r.fabric}</small>}</td>)}
+              <td data-label="Difference"><FabricDifference value={r.remaining}/></td><td/>
+            </tr> : <tr key={r.id}>
               <td data-label="Roll ">{i+1}</td>
               {rollFields.map(([key,name,props,heading]) =>
                 <td key={key} data-label={heading}>
@@ -334,15 +367,17 @@ export function CuttingSheet({ settings, userId, isAdmin, saved }) {
               <td>{qty(data.balancePieces)}</td><td>{m(data.balance)}</td><td colSpan={2}/></tr></tfoot>
           </DataTable>
         </section>
-        <Summary {...{ sheet,data,update }}/>
+        <Summary {...{ sheet,data,update }} append={record}/>
       </fieldset>
-      <div className="sheet-actions"><button className="button" type="button" disabled={working} onClick={() => window.print()}>
+      <div className="sheet-actions">{record ?
+        <button className="button" type="button" disabled={busy} onClick={cancel}>Cancel</button> : <>
+        <button className="button" type="button" disabled={working} onClick={() => window.print()}>
         <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
           <path d="M6 9V3h12v6M6 17H2V9h20v8h-4M6 14h12v8H6zM17 12h2"/>
         </svg>Print PDF</button>
         {message && <span role="status">{message}</span>}
-        <button className="button" type="button" disabled={busy || working} onClick={saveDraft}>Save Draft</button>
-        <button className="button primary" disabled={busy || working}>{busy ? 'Saving…' : 'Save Cutting'}</button>
+        <button className="button" type="button" disabled={busy || working} onClick={saveDraft}>Save Draft</button></>}
+        <button className="button primary" disabled={busy || working || stale}>{busy ? 'Saving…' : record && !data.pieces && newRolls.length ? 'Save Rolls' : 'Save Cutting'}</button>
       </div>
     </form>
     {modal === 'sizes' && <SizePicker catalogue={settings.sizes} selected={sheet.sizes} inUse={used} isAdmin={isAdmin}

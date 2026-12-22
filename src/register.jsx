@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { checked, client, rpc, useResource } from './api.js';
+import { CuttingSheet } from './worksheet.jsx';
 import { LotEditor } from './editor.jsx';
 import { BalancePieces, Controls, Cutting, Fabric, LotOverview, customFacts, statusLabel } from './lot-view.jsx';
 import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, timeLabel, visibleFacts } from './model.js';
@@ -66,7 +67,7 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
         <div className="actions"><button className="button primary">Search lots</button><button type="button" className="button" onClick={() => { setDraft(initial); setFilters(initial); setPage(0); }}>Clear filters</button></div>
       </form>
     </Panel>
-    <Panel title={data ? `${number(data.count)} ${data.count === 1 ? 'lot' : 'lots'}` : 'Search results'}>
+    <Panel title={data ? `${number(data.count)} ${data.count === 1 ? 'lot' : 'lots'}` : 'Search results'} secondary="Lot number · Ascending">
       <ErrorNotice error={error} retry={refresh} />
       {!data && loading && <Empty>Loading lots…</Empty>}
       {data && <><LotList rows={data.rows} settings={settings} />{(page > 0 || data.count > 25) && <div className="pagination">
@@ -188,6 +189,14 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const canWrite = !!lot && !lot.archived && (isAdmin || (role === 'staff' && !closed));
   const permissions = { canWrite,isAdmin,open };
   useEffect(() => { window.scrollTo(0,0); }, [lotNo]);
+  const adding = editor && !editor.change.row && !editor.change.balanceOnly && !editor.change.advanced && ['batch','cut'].includes(editor.change.entity);
+  useEffect(() => { if (adding) window.scrollTo(0,0); },[adding]);
+  if (adding) {
+    const close = () => { setEditor(null); window.scrollTo(0,0); };
+    return <div className="sheet-view addition-view"><CuttingSheet settings={settings} isAdmin={isAdmin}
+      record={editor.record} addingRoll={editor.change.entity==='batch'} closeAddition={close}
+      stale={!canWrite || lot.revision!==editor.revision} saved={(_,message)=>{close();onSaved(message);}}/></div>;
+  }
   const activeEditor = editor?.change.operation === 'purge'
     ? isAdmin && <DeleteArchivedLot record={editor.record} current={lot} close={()=>setEditor(null)} deleted={number=>{
         setEditor(null);

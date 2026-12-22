@@ -78,6 +78,10 @@ Every production mutation goes through a PostgreSQL transaction. The database lo
 
 Use **Settings → Rename or hide fields** to choose field names and hide optional fields. Blank custom names restore the original labels. Saved values stay in the database and reappear when you unhide a field. Use **Edit custom fields** to rename or deactivate fields you added.
 
+The Cutting Book lists lots by ascending lot number across pages, including filtered and archived results. Editing a lot leaves its position unchanged. Older colour names remain visible separately until a fabric is selected. Where a previous fit combines two labels, review the suggestion in **Edit lot** before saving it.
+
+Choose **Add roll** to enter one or more rolls on the cutting worksheet. Save them alone with **Save Rolls**, or enter quantities and choose **Save Cutting**. **Add cutting entry** opens the same worksheet for saved bales. Shaded rolls are already recorded. Enter only additional pieces, choose balance sizes separately and check the projected lot totals. **Advanced entry** retains ratio entry, waste and custom fields. These additions save as one transaction and leave the New Cutting draft alone.
+
 Use **Edit lot** or **Edit** beside an entry to update it. Entries can be deleted when their dependencies allow it, and the audit log keeps their previous values. Auth login and active register membership are both required to see production data.
 
 ### Archive, restore or release a lot number

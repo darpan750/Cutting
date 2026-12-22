@@ -124,7 +124,9 @@ export function measure(sheet) {
     const balance = roundMetres(sum(balances.filter(b => b.roll === roll.id).map(b => b.metres)));
     const { used, remaining } = reconcile([{ metres:roll.metres, sample_metres:roll.sample, other_metres:roll.other }],
       [{ main_used:main, balance_used:balance, waste_metres:0, quantities:[] }]);
-    return { ...roll, main, balance, used, remaining };
+    return { ...roll, main, balance,
+      used:roundMetres(used + (roll.prior?.used || 0)),
+      remaining:roundMetres(remaining - (roll.prior?.used || 0) - (roll.prior?.waste || 0)) };
   });
   const metres = key => roundMetres(sum(rolls.map(r => r[key])));
   const pieces = mainPieces + balancePieces;
@@ -165,10 +167,44 @@ function measurementValues(source,fields,context = '') {
   return dimensions;
 }
 
-export function sheetPayload(sheet, settings, isAdmin) {
+// Saved rolls are references only. Only the new rows in this session are written.
+export function additionSheet(record,settings,addingRoll,defaults = {}) {
+  const sheet = blankSheet(settings);
+  const { lot,batches,cuts,colours } = record;
+  const rolls = batches.map(batch => ({
+    id:batch.id, bale:batch.batch_no, metres:batch.metres, p:batch.p_count,
+    width_inches:batch.width_inches, sample:batch.sample_metres, other:batch.other_metres,
+    prior:reconcile([],cuts.filter(c => c.batch_id === batch.id)),
+    fabric:colours.find(c=>c.id===batch.colour_id)?.name
+  }));
+  if (addingRoll || !rolls.length) rolls.push(newRoll());
+  // When rolls were saved before cutting, offer the outstanding parts first.
+  const rows = addingRoll ? [newRow(rolls.at(-1).id)] : rolls.flatMap(roll => {
+    const completed = cuts.filter(c=>c.batch_id===roll.id && c.quantities.some(q=>q.pieces>0)).length;
+    const pending = Math.min(maxParts,Number(roll.p) || 1) - completed;
+    return Array.from({ length:Math.max(0,pending) },()=>newRow(roll.id));
+  });
+  if (!rows.length) rows.push(newRow(rolls[0].id));
+  return { ...sheet, ...defaults, lot_no:lot.lot_no, cutting_date:lot.cutting_date,
+    multiplier:String(lot.lay_multiplier || 2), fabric_id:colours.length===1 ? colours[0].id : '',
+    rolls, rows, balances:[newBalance(rows[0].roll)] };
+}
+
+export function projectedTotals(data) {
+  const saved = data.rolls.map(r=>r.prior).filter(Boolean);
+  const prior = key => sum(saved.map(r=>r[key]));
+  const mainPieces = data.mainPieces + prior('mainPieces');
+  const balancePieces = data.balancePieces + prior('balancePieces');
+  const pieces = mainPieces + balancePieces;
+  return { ...data, mainPieces,balancePieces,pieces,average:averageMetres(data.inward,pieces),
+    main:roundMetres(data.main+prior('main')),balance:roundMetres(data.balance+prior('balance')),
+    waste:roundMetres(prior('waste')) };
+}
+
+export function sheetPayload(sheet, settings, isAdmin, append = false) {
   const lot = sheet.lot_no.trim().toUpperCase();
   if (!lot || !sheet.cutting_date) throw new Error('Enter the cutting number and date.');
-  if (!fabrics.includes(sheet.colour)) throw new Error('Choose a fabric for this lot.');
+  if (!append && !fabrics.includes(sheet.colour)) throw new Error('Choose a fabric for this lot.');
   if (sheet.fit && !fits.includes(sheet.fit)) throw new Error('Choose a fit from the list.');
   if (sheet.belt_type && !belts.includes(sheet.belt_type)) throw new Error('Choose a belt type from the list.');
   const sizes = includeSizes([],sheet.sizes,settings.sizes,isAdmin);
@@ -178,9 +214,11 @@ export function sheetPayload(sheet, settings, isAdmin) {
   check(sheet.multiplier,'lay multiplier',100,true);
   if (!Number(sheet.multiplier)) throw new Error('The lay multiplier must be at least one.');
   const data = measure(sheet);
-  if (!data.pieces) throw new Error('Enter regular or balance pieces before saving.');
-  const bales = new Set();
-  const rolls = data.rolls.map(roll => {
+  const additions = append ? data.rolls.filter(r=>!r.prior) : data.rolls;
+  if (append && additions.length && !sheet.fabric_id) throw new Error('Select a fabric for the new rolls.');
+  if (!data.pieces && !(append && additions.length)) throw new Error('Enter regular or balance pieces before saving.');
+  const bales = new Set(data.rolls.filter(r=>r.prior).map(r=>r.bale.trim().toLowerCase()));
+  const rolls = additions.map(roll => {
     const bale = roll.bale.trim();
     if (!bale || !(Number(roll.metres) > 0)) throw new Error('Each roll needs a bale number and positive metres.');
     if (bales.has(bale.toLowerCase())) throw new Error('Enter bale ' + bale + ' once in Fabric Rolls. You can use it on several cutting rows.');
@@ -189,14 +227,14 @@ export function sheetPayload(sheet, settings, isAdmin) {
     check(roll.p,'P',100000000,true);
     check(roll.sample,'sample metres');
     check(roll.other,'other metres');
-    return { bale, ...measurementValues(roll,[layerWidth],' for bale ' + bale),
+    return { bale, ...(append ? {key:roll.id} : {}), ...measurementValues(roll,[layerWidth],' for bale ' + bale),
       metres:Number(roll.metres), p:roll.p === '' ? null : Number(roll.p),
       sample:Number(roll.sample), other:Number(roll.other) };
   });
   const baleFor = id => {
     const roll = sheet.rolls.find(item => item.id === id);
     if (!roll) throw new Error('Select a bale for every cutting and balance row.');
-    return roll.bale.trim();
+    return append ? {roll:id} : {bale:roll.bale.trim()};
   };
   const cuts = [];
   data.regular.forEach((row,i) => {
@@ -212,7 +250,7 @@ export function sheetPayload(sheet, settings, isAdmin) {
       return;
     }
     if (sheet.lay > 0 && !row.layers && sheet.rows[i].main === '') throw new Error('Enter layers or main metres for mixed quantities in row ' + (i + 1) + '.');
-    cuts.push({ bale:baleFor(row.roll), reference:'Cut ' + (i + 1), layers:row.layers || null,
+    cuts.push({ ...baleFor(row.roll), reference:'Cut ' + (i + 1), layers:row.layers || null,
       marker_metres:sheet.lay === '' ? null : Number(sheet.lay), main_used:row.main, balance_used:0, remarks:'', quantities });
   });
   const columns = includeSizes([],sheet.balance_sizes || [],settings.sizes,isAdmin);
@@ -233,13 +271,15 @@ export function sheetPayload(sheet, settings, isAdmin) {
       quantities.push({ size,pieces:0,balance_pieces:pieces });
     }
     check(item.metres,'balance metres');
-    cuts.push({ bale:baleFor(item.roll), reference:'Balance ' + (i + 1), main_used:0,
+    cuts.push({ ...baleFor(item.roll), reference:'Balance ' + (i + 1), main_used:0,
       balance_used:Number(item.metres), remarks:item.details.trim(),
       quantities });
   });
   // The save function resolves every quantity against its size list. Append
   // only the extra sizes used, after the regular layer calculations are done.
   const savedSizes = includeSizes(sizes,[...balanceOnly],settings.sizes,isAdmin);
+  if (append) return { lot,...dimensions,cutting_date:sheet.cutting_date,fabric_id:sheet.fabric_id,
+    multiplier:Number(sheet.multiplier), sizes:savedSizes,rolls,cuts };
   return { lot, ...dimensions, ...designPayload(sheet,lot), cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
     fit:sheet.fit.trim(), belt_type:sheet.belt_type || '', multiplier:Number(sheet.multiplier), sizes:savedSizes, rolls, cuts };
 }
