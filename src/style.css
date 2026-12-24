@@ -80,7 +80,8 @@ a.eyebrow { text-decoration: none; }
 .badge.open { background: #faedc9; color: #6a4202; }
 .badge.closed { background: #d9f0e9; color: #075650; }
 .empty, .remarks { padding: .95rem; color: var(--muted); }
-.remarks { white-space: pre-wrap; }
+.remarks { white-space: pre-wrap; overflow-wrap:anywhere; }
+.cutting-narration textarea { width:100%; min-height:5rem; resize:vertical; }
 .muted { color: var(--muted); }
 .notice { background: #e0f3ee; border: 1px solid #97c9bf; padding: .72rem; border-radius: .5rem; margin-bottom: .7rem; overflow-wrap: anywhere; }
 .notice.error { background: #fce9ed; border-color: #eeb6c2; color: #781d37; }

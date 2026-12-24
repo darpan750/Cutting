@@ -533,6 +533,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       Object.assign(plan.balances[0],{roll:b.id,counts:{28:11},rateMetres:'0.70'});
       plan.groups=[{name:'Small',sizes:['28'],metres:'70'},{name:'Large',sizes:['32'],metres:'340'}];
       const save=(p,rev=null)=>database.query('select public.save_fabric_sheet($1,$2)',[JSON.stringify(p),rev]);
+      plan.remarks='Check shade\nKeep bundles separate';
       const payload=productionPayload(plan,settings2,false);
       const invalid=structuredClone(payload);
       invalid.cuts[1].mix[a.id]=2;
@@ -548,6 +549,8 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       assert.equal(created.lot.jobber,'Workshop A');
       assert.deepEqual(created.lot.size_groups.map(g=>g.metres),[67.4,338.52]);
       const reopened=editSheet(created,settings2);
+      assert.equal(reopened.remarks,plan.remarks);
+      reopened.remarks='Shade checked';
       assert.deepEqual(draftGroups(reopened,measure(reopened),[],settings2).groups.map(g=>g.avg),[(67.4+4.08/491*101)/101,(338.52+4.08/491*390)/390]);
       assert.equal(measure(reopened).balance,7.7);
       reopened.jobber='Workshop B';
@@ -560,9 +563,12 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       await assert.rejects(save(revised,created.lot.revision),{code:'40001'});
       const editedPlan=await record('PLAN');
       const appendPlan=additionSheet(editedPlan,settings2,false);
+      assert.equal(appendPlan.remarks,reopened.remarks);
+      appendPlan.remarks='Extra roll checked';
       appendPlan.rows[0].counts={28:1};
       assert.equal(projectedTotals(measure(appendPlan)).pieces,491);
       await save(productionPayload(appendPlan,settings2,false,true),editedPlan.lot.revision);
+      assert.equal((await record('PLAN')).lot.remarks,appendPlan.remarks);
       const report=async()=> (await database.query("select public.fabric_report('lot',null,null,'PLAN','') as r")).rows[0].r;
       const result=await report();
       assert.equal(result.total,491);

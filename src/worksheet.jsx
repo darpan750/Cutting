@@ -108,7 +108,7 @@ function Summary({ sheet, data, update, append }) {
   </div>;
 }
 
-function PrintSheet({ sheet, data, showWidth }) {
+function PrintSheet({ sheet, data, showWidth, showNarration }) {
   const source=r=>r.roll==='MIX'?mixLabel(r,sheet.rolls.map(b=>({...b,batch_no:b.bale}))):bale(r.roll);
   const bale = id => sheet.rolls.find(r => r.id === id)?.bale;
   return <section className="print-only print-sheet">
@@ -129,6 +129,7 @@ function PrintSheet({ sheet, data, showWidth }) {
         <td>{m(data.sample)}</td><td>{m(data.balance)}</td><td>{m(data.other)}</td>
         <td>{m(data.consumed)}</td><td>{data.rolls.every(r => r.metres) ? m(data.remaining) : '—'}</td></tr></tfoot>
     </DataTable>
+    {showNarration && sheet.remarks && <p className="remarks"><strong>Narration</strong><br/>{sheet.remarks}</p>}
     <h2>Size-wise Cutting</h2>
     {data.regular.map(row => <p key={row.id}><b>Bale {source(row)}</b> · {sheet.sizes.map(s =>
       s + ' × ' + (Object.hasOwn(row.counts,s) && row.counts[s] || 0)).join(' / ')} · {qty(row.total)} · Lay {m(row.lay ?? sheet.lay)} × {number(row.layers)} layers · {m(row.main)}</p>)}
@@ -315,7 +316,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
     ['p','Parts',{},'P (Parts)'],['sample','Sample used',decimal,'Sample used (m)'],['other','Other',decimal,'Other (m)']
   ];
   return <>
-    {!record && <PrintSheet sheet={sheet} data={data} showWidth={showWidth}/>}
+    {!record && <PrintSheet sheet={sheet} data={data} showWidth={showWidth} showNarration={show('lot','remarks')}/>}
     <form className="worksheet no-print" onKeyDown={moveWorksheetFocus} onSubmit={submit} onInvalidCapture={e=>{
       for(let node=e.target.parentElement;node;node=node.parentElement) if(node.tagName==='DETAILS') node.open=true;
     }}>
@@ -386,6 +387,9 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
             <tfoot><tr><th colSpan={rollFields.length+1}>Total Fabric</th><td colSpan={2}>{m(data.inward)}</td></tr></tfoot>
           </DataTable>
         </section>
+        {show('lot','remarks') && <div className="sheet-card cutting-narration">
+          {field('remarks','Narration',{type:'textarea',rows:3,maxLength:4000,placeholder:'Add cutting notes for this lot'})}
+        </div>}
         <section className="sheet-card">
           <div className="sheet-line"><h2>Size-wise Cutting</h2>
             <div className="actions">

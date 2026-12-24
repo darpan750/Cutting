@@ -221,10 +221,10 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <LotOverview {...view} role={role}/>
     {isAdmin && <JobCard key={lotNo} {...view} onSaved={onSaved}/>}
     <Fabric {...view}/>
+    {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title="Narration"><p className="remarks">{lot.remarks}</p></Panel>}
     <Cutting {...view}/>
     <BalancePieces {...view}/>
     <GroupTable {...view}/>
-    {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title={fieldLabel(settings,'lot','remarks','Accessories & remarks')}><p className="remarks">{lot.remarks}</p></Panel>}
     {isAdmin && record.jobwork.length > 0 && <Jobwork {...view}/>}
     <div className="signatures print-only"><span>Cutting master</span><span>Supervisor</span><span>Authorized sign</span></div>
     {role !== 'viewer' && <Audit lot={lotNo} signal={signal} />}

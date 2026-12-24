@@ -15,7 +15,7 @@ export const measurements = [layerWidth,...shrinkages];
 export function blankSheet(settings) {
   const roll = newRoll();
   return {
-    lot_no:'', cutting_master:'',jobber:'',repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', belt_type:'', lay:'', multiplier:'2',
+    lot_no:'', remarks:'', cutting_master:'',jobber:'',repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', belt_type:'', lay:'', multiplier:'2',
     shrink_length:'', shrink_width:'', balance_sizes:[],groups:[],
     sizes:settings.sizes.filter(s => s.active).map(s => s.label),
     rolls:[roll], rows:[newRow(roll.id)], balances:[newBalance(roll.id)],
@@ -201,7 +201,7 @@ export function additionSheet(record,settings,addingRoll,defaults = {}) {
   });
   if (!rows.length) rows.push(newRow(rolls[0].id));
   return { ...sheet, ...defaults, groups:readGroups(lot,settings),priorSizes:[...quantities(cuts,settings)],
-    cutting_master:lot.cutting_master || '',jobber:lot.jobber || '', lot_no:lot.lot_no, cutting_date:lot.cutting_date,
+    remarks:lot.remarks || '',cutting_master:lot.cutting_master || '',jobber:lot.jobber || '', lot_no:lot.lot_no, cutting_date:lot.cutting_date,
     multiplier:String(lot.lay_multiplier || 2), fabric_id:colours.length===1 ? colours[0].id : '',
     rolls, rows, balances:[newBalance(rows[0].roll)] };
 }
@@ -314,10 +314,10 @@ export function productionPayload(sheet,settings,isAdmin,append=false) {
   const data=measure(sheet);
   const p=sheetPayload(sheet,settings,isAdmin,append,data);
   const rollId=bale=>sheet.rolls.find(r=>r.bale.trim()===bale).id;
-  const team={cutting_master:(sheet.cutting_master||'').trim(),jobber:(sheet.jobber||'').trim()};
-  const details=append ? team : {
+  const shared={cutting_master:(sheet.cutting_master||'').trim(),jobber:(sheet.jobber||'').trim(),remarks:sheet.remarks || ''};
+  const details=append ? shared : {
     cutting_date:p.cutting_date,sort_no:p.sort_no,fit:p.fit,belt_type:p.belt_type,fabric_name:p.colour,
-    order_no:'',style_no:'',item:'',party:'',register_no:'',...team,remarks:'',extra:{},
+    order_no:'',style_no:'',item:'',party:'',register_no:'',...shared,extra:{},
     ...designPayload(sheet,p.lot)
   };
   const rolls=p.rolls.map(r=>({key:rollId(r.bale),colour_id:p.fabric_id || null,
