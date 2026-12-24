@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addRoll, blankSheet, measure, newRow, productionPayload, setParts } from '../src/worksheet.js';
-import { mixRows, splitMetres, validatePlan } from '../src/production.js';
+import { groupStats, quantities, mixRows, splitMetres, validatePlan } from '../src/production.js';
 import { roundMetres } from '../src/model.js';
 
 const sizes=['26','28','30','32','34','36','38','40'];
@@ -27,6 +27,9 @@ test('4621 uses measured fabric for 56 and 195 pieces and separates samples and 
   assert.deepEqual(data.plan.groups.map(g=>[g.pieces,g.metres,g.avg.toFixed(3)]),[[56,67.4,'1.204'],[195,338.52,'1.736']]);
   assert.deepEqual([data.plan.outside,data.sample,data.remaining,data.plan.ungrouped],[4.08,1.7,2.38,0]);
   assert.equal(data.average,410/251);
+  assert.deepEqual(data.plan.groups.map(g=>[g.mainMetres,g.balanceMetres]),[[59.7,7.7],[338.52,0]]);
+  assert.deepEqual(data.plan.groups[0].breakdown.map(s=>[s.main,s.balance,s.mainMetres,s.balanceMetres]),
+    [[15,4,19.9,2.8],[15,3,19.9,2.1],[15,4,19.9,2.8]]);
   const mixes=mixRows(data);
   assert.deepEqual(mixes.map(({row})=>splitMetres(row)),[8.68,7.7]);
   assert.ok(mixes.every(({row})=>Object.keys(row.mix).length===4));
@@ -70,4 +73,27 @@ test('a row spanning groups splits measured metres by pieces and conserves every
   assert.equal(plan.ungrouped,0.333);
   assert.equal(roundMetres(plan.groups.reduce((n,g)=>n+g.metres,plan.ungrouped)),1);
   assert.equal(plan.outside,9);
+});
+
+test('size breakdown matches edit, saved and appended balance-only sizes',()=>{
+  const sheet=blankSheet(settings);
+  sheet.sizes=['26','28'];
+  sheet.balance_sizes=['26','30'];
+  sheet.groups=[{sizes:['26','30']},{sizes:['28']}];
+  Object.assign(sheet.rows[0],{counts:{26:1,28:2},main:1});
+  Object.assign(sheet.balances[0],{counts:{26:1,30:2},rateMetres:0.7});
+  const draft=measure(sheet).plan.groups;
+  const prior=quantities([{main_used:1,balance_used:2.1,quantities:[
+    {size_id:0,pieces:1,balance_pieces:1},{size_id:1,pieces:2,balance_pieces:0},
+    {size_id:2,pieces:0,balance_pieces:2}
+  ]}],settings);
+  assert.deepEqual(groupStats(sheet.groups,prior),draft);
+  assert.deepEqual(draft[0].breakdown[1],{size:'30',main:0,balance:2,mainMetres:0,balanceMetres:1.4});
+  assert.equal(draft[0].metres,2.433);
+  sheet.priorSizes=[...prior];
+  sheet.rows[0].counts={};
+  sheet.rows[0].main='';
+  sheet.balances[0].counts={30:1};
+  const [updated]=measure(sheet).plan.groups;
+  assert.deepEqual([updated.main,updated.balance,updated.mainMetres,updated.balanceMetres,updated.metres],[1,4,0.333,2.8,3.133]);
 });

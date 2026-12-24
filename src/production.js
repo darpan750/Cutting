@@ -92,9 +92,10 @@ export function readGroups(lot,settings) {
 function addUsage(counts,items,key,metres) {
   const total=sum(items.map(([,pieces])=>pieces));
   for(const [size,pieces] of items) {
-    const prev=counts.get(size) || {main:0,balance:0,metres:0};
+    const prev=counts.get(size) || {main:0,balance:0,mainMetres:0,balanceMetres:0};
     const used=total ? Number(metres||0)*Number(pieces||0)/total : 0;
-    counts.set(size,{...prev,[key]:prev[key]+Number(pieces||0),metres:prev.metres+used});
+    const fabric=key+'Metres';
+    counts.set(size,{...prev,[key]:prev[key]+Number(pieces||0),[fabric]:prev[fabric]+used});
   }
 }
 
@@ -111,14 +112,26 @@ export function quantities(cuts,settings) {
 
 export function groupStats(groups,counts) {
   const grouped=new Set(groups.flatMap(g=>g.sizes));
-  const weights=groups.map(g=>sum(g.sizes.map(s=>counts.get(s)?.metres)));
-  weights.push(sum([...counts].filter(([s])=>!grouped.has(s)).map(([,v])=>v.metres)));
-  const assigned=distribute(roundMetres(sum(weights)),weights);
+  // Keep each column reconciled with its own measured total. Include
+  // unassigned sizes in rounding so an incomplete group never takes their share.
+  const allocate=key=>{
+    const weights=groups.map(g=>sum(g.sizes.map(s=>counts.get(s)?.[key])));
+    weights.push(sum([...counts].filter(([s])=>!grouped.has(s)).map(([,v])=>v[key])));
+    return distribute(roundMetres(sum(weights)),weights);
+  };
+  const regular=allocate('mainMetres'),balances=allocate('balanceMetres');
   return groups.map((g,i)=>{
-    const main=sum(g.sizes.map(s=>counts.get(s)?.main));
-    const balance=sum(g.sizes.map(s=>counts.get(s)?.balance));
-    const metres=assigned[i];
-    return {...g,metres,main,balance,pieces:main+balance,avg:averageMetres(metres,main+balance)};
+    const mainMetres=regular[i],balanceMetres=balances[i];
+    const mainSplit=distribute(mainMetres,g.sizes.map(s=>counts.get(s)?.mainMetres || 0));
+    const balanceSplit=distribute(balanceMetres,g.sizes.map(s=>counts.get(s)?.balanceMetres || 0));
+    const breakdown=g.sizes.map((size,j)=>({
+      size,main:counts.get(size)?.main || 0,balance:counts.get(size)?.balance || 0,
+      mainMetres:mainSplit[j],balanceMetres:balanceSplit[j]
+    }));
+    const main=sum(breakdown.map(s=>s.main)),balance=sum(breakdown.map(s=>s.balance));
+    const metres=roundMetres(mainMetres+balanceMetres);
+    return {...g,metres,main,balance,mainMetres,balanceMetres,breakdown,
+      pieces:main+balance,avg:averageMetres(metres,main+balance)};
   });
 }
 

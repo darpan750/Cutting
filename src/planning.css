@@ -1,14 +1,8 @@
-.planning .plan-line,.planning .group-sizes { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; }
+.planning .plan-line { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; }
 .planning .plan-line { border-top:1px solid #d9e2ec; padding:.85rem 0; }
-.planning .group-sizes { flex:1 1 22rem; gap:.35rem; }
-.planning .group-sizes button { border:1px solid #b3c7d8; border-radius:6px; min-width:40px; padding:.45rem; background:#fff; color:#133450; font:inherit; cursor:pointer; }
-.planning .group-sizes button[aria-pressed=true] { background:#007d74; color:white; border-color:#007d74; }
-.planning .group-sizes button:disabled { opacity:.38; cursor:default; }
 .planning p { margin:.4rem 0; color:#43617c; }
-.planning .plan-line label { display:grid; font-weight:600; max-width:10rem; overflow-wrap:anywhere; gap:.25rem; }
-.planning .plan-line input { width:100%; min-width:0; }
-.planning strong { color:#006c63; }
-.planning .over { color:#b32136; }
+.planning .plan-line strong { color:#006c63; }
+.planning .plan-line .over,.allocation-summary .over { color:#b32136; }
 .worksheet .size-grid .lay-cell input,.worksheet .balance-matrix.size-grid td:nth-last-child(4) input { min-width:5.5rem; }
 .worksheet .balance-matrix input[readonly] { color:#00746c; font-weight:bold; }
 
@@ -16,9 +10,10 @@
 .mix-sources { flex:1 1 18rem; }
 .mix-sources span { background:#f0f5fa; border-radius:6px; padding:.45rem .7rem; overflow-wrap:anywhere; }
 .mix-sources b { padding-left:.4rem; }
-.planning .plan-result { font-weight:600; color:#36516a; min-width:8rem; }
-.plan-result output,.allocation-summary strong { display:block; font-weight:750; color:#006c63; font-size:1.15rem; }
+.allocation-summary strong { display:block; font-weight:750; color:#006c63; font-size:1.15rem; }
 .allocation-summary { background:#e8f6f3; border-radius:8px; padding:.8rem 1rem; }
 .allocation-summary div { flex:1 1 12rem; color:#30485c; }
-.fabric-note { padding:0 1rem; color:#34526a; }
+.lot-view .group-summary { padding:0 1rem .9rem; }
+.lot-view .group-summary p { margin:.55rem 0 0; color:#34526a; font-size:.9rem; }
+@media (max-width:620px) { .lot-view .group-summary { padding:0 .75rem .75rem; } }
 @media screen and (min-width:1101px) { .sheet-fields .lay-field:not(:has([name=lay])) { grid-column:span 1; } }

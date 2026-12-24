@@ -195,7 +195,7 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   if (adding || editing) {
     const close = () => { setEditor(null); window.scrollTo(0,0); };
     return <div className={editing?'sheet-view edit-view':'sheet-view addition-view'}><CuttingSheet editing={!!editing} settings={settings} isAdmin={isAdmin}
-      record={editor.record} balanceOnly={editor.change.balanceOnly} addingRoll={editor.change.entity==='batch'} closeAddition={close}
+      record={editor.record} balanceOnly={editor.change.balanceOnly} focusGroups={editor.change.focusGroups} addingRoll={editor.change.entity==='batch'} closeAddition={close}
       stale={!canWrite || lot.revision!==editor.revision} saved={(_,message)=>{close();onSaved(message);}}/></div>;
   }
   const activeEditor = editor?.change.operation === 'purge'

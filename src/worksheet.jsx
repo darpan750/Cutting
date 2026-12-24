@@ -134,7 +134,7 @@ function PrintSheet({ sheet, data, showWidth }) {
     <h2>Balance Pieces</h2>
     {data.balances.map(b => <p key={b.id}><b>Bale {source(b)}</b> · {sheet.balance_sizes.filter(s => Number(b.counts[s])>0).map(s => s+' × '+b.counts[s]).join(', ')} · {qty(b.total)} {rateSet(b) && '× '+b.rateMetres+' m/pc'} · {m(b.metres)} · {b.details}</p>)}
     <p>{qty(data.balancePieces)} · {m(data.balance)}</p>
-    {data.plan.groups.map((g,i)=><p key={i}>{g.name || 'Group '+(i+1)} · Sizes {g.sizes.join(', ')} · {m(g.metres)} / {qty(g.pieces)} = {g.avg?.toFixed(3) ?? '—'} m/pc</p>)}
+    {data.plan.groups.map((g,i)=><p key={i}>{g.name || 'Group '+(i+1)} · Sizes {g.sizes.join(', ')} · Regular {qty(g.main)} ({m(g.mainMetres)}) · Balance {qty(g.balance)} ({m(g.balanceMetres)}) · Total {m(g.metres)} / {qty(g.pieces)} = {g.avg?.toFixed(3) ?? '—'} m/pc</p>)}
     <p>Outside cutting {m(data.plan.outside)} · Fabric difference {m(data.remaining)}</p>
     <p>Consumption {m(data.main)} main + {m(data.sample)} sample + {m(data.balance)} balance + {m(data.other)} other = {m(data.consumed)}</p>
     <p>Average {data.pieces ? m(data.inward)+' ÷ '+qty(data.pieces)+' = '+data.average.toFixed(3)+' m/pc' : '—'}</p>
@@ -154,7 +154,7 @@ function readDraft(key,settings) {
   return { sheet:blankSheet(settings) };
 }
 
-export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing = false, balanceOnly, addingRoll, stale, closeAddition }) {
+export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing = false, balanceOnly, focusGroups, addingRoll, stale, closeAddition }) {
   const key = 'cutting-sheet:v1:' + userId;
   const [initial] = useState(() => {
     if (editing) return {sheet:editSheet(record,settings)};
@@ -173,10 +173,14 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
   const [working,setWorking] = useState(false);
   const notice = useRef(null);
   useEffect(()=>{
-    if(!balanceOnly) return;
-    const id=requestAnimationFrame(()=>document.querySelector('.balance-matrix')?.scrollIntoView({block:'center'}));
+    if(!balanceOnly && !focusGroups) return;
+    const id=requestAnimationFrame(()=>{
+      const target=document.querySelector(focusGroups?'.group-planner':'.balance-matrix');
+      if(focusGroups) target?.focus({preventScroll:true});
+      target?.scrollIntoView({block:focusGroups?'start':'center'});
+    });
     return ()=>cancelAnimationFrame(id);
-  },[balanceOnly]);
+  },[balanceOnly,focusGroups]);
   const data = measure(sheet);
   const split = editing && !sheet.belt_type && previousDesign(sheet);
   const newRolls = sheet.rolls.filter(r=>!r.prior);

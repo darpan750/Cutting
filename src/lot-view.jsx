@@ -1,3 +1,4 @@
+import { GroupBreakdown, GroupSummary } from './group-breakdown.jsx';
 import { baleStats, hasMix, mixLabel, groupStats, readGroups, quantities } from './production.js';
 import { useState } from 'react';
 import { SavedPhoto } from './design.jsx';
@@ -270,18 +271,17 @@ export function BalancePieces({ record,settings,permissions,summary }) {
   </Panel>;
 }
 
-export function GroupTable({record,settings,summary}) {
-  const groups=groupStats(readGroups(record.lot,settings),quantities(record.cuts,settings));
-  if(!groups.length) return null;
-  return <Panel title="Size-group averages" secondary="Measured cutting metres divided by regular and balance pieces">
-    <DataTable label="Size-group averages" headings={['Group','Sizes','Regular','Balance','Total pcs','Allocated m','Avg m/pc']}>
-      <tbody>{groups.map((g,i)=><tr key={i}><th>{g.name || 'Group '+(i+1)}</th><td>{g.sizes.join(', ')}</td>
-        <td>{number(g.main)}</td><td>{number(g.balance)}</td><td>{number(g.pieces)}</td>
-        <td>{number(g.metres)}</td><td><strong>{g.avg?.toFixed(3) ?? '—'}</strong></td></tr>)}</tbody>
-    </DataTable>
-    <p className="fabric-note">Outside cutting <b>{metres(summary.inward-summary.main-summary.balance)}</b> ·
-      Sample {metres(record.batches.reduce((n,b)=>n+Number(b.sample_metres),0))} ·
-      Other {metres(record.batches.reduce((n,b)=>n+Number(b.other_metres),0))} ·
-      Waste {metres(summary.waste)} · Fabric difference {metres(summary.remaining)}</p>
+export function GroupTable({record,settings,summary,permissions}) {
+  const counts=quantities(record.cuts,settings);
+  const groups=groupStats(readGroups(record.lot,settings),counts);
+  if(!groups.length && !permissions.canWrite) return null;
+  const edit=()=>permissions.open({entity:'lot',row:record.lot,focusGroups:true});
+  return <Panel title="Size-group averages" actions={permissions.canWrite &&
+    <button type="button" className="button small secondary" onClick={edit}>{groups.length?'Edit groups':'Add groups'}</button>}>
+    {groups.length ? <GroupBreakdown groups={groups} counts={counts}/> :
+      <Empty>Choose sizes to see each group’s regular and balance pieces, metres and average.</Empty>}
+    {!!groups.length && <GroupSummary groups={groups} measured={summary.main+summary.balance} pieces={summary.pieces}
+      inward={summary.inward} sample={record.batches.reduce((n,b)=>n+Number(b.sample_metres),0)}
+      other={record.batches.reduce((n,b)=>n+Number(b.other_metres),0)} waste={summary.waste} remaining={summary.remaining}/>}
   </Panel>;
 }
