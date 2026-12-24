@@ -27,6 +27,9 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 14. [`supabase/migrations/202612220004_edit_worksheet.sql`](supabase/migrations/202612220004_edit_worksheet.sql)
 15. [`supabase/migrations/202612240001_fabric_planning.sql`](supabase/migrations/202612240001_fabric_planning.sql)
 16. [`supabase/migrations/202612240002_auto_allocations.sql`](supabase/migrations/202612240002_auto_allocations.sql)
+17. [`supabase/migrations/202612240003_job_card.sql`](supabase/migrations/202612240003_job_card.sql)
+
+File 17 enables the stitching job card and the admin-only Paid / Pending control. It keeps cards in a private table. New cards default to Pending. It does not import or infer historical payments.
 
 File 16 adds the jobber name and updates the report and worksheet functions. Apply it before publishing automatic allocation. Existing lots are retained.
 

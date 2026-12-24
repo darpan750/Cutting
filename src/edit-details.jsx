@@ -51,7 +51,7 @@ export function EditDetails({ settings,sheet,update,change,remove,isAdmin }) {
           </>}
         </details>))}
     </details>
-    <details className="sheet-card">
+    {isAdmin && <details className="sheet-card">
       <summary>Karigar issue &amp; receive · {sheet.jobwork.length}</summary>
       {sheet.jobwork.map((j,i)=><details key={j.id} className="entry-more" open={!j.saved}>
         <summary>{j.worker || 'New jobwork'} · {j.work_type || 'Entry '+(i+1)}</summary>
@@ -60,6 +60,6 @@ export function EditDetails({ settings,sheet,update,change,remove,isAdmin }) {
       </details>)}
       <button className="button" type="button" onClick={()=>update({jobwork:[...sheet.jobwork,
         {id:crypto.randomUUID(),issued_on:today(),issued:'',received:0,damaged:0,rate:0}]})}>＋ Add jobwork</button>
-    </details>
+    </details>}
   </>;
 }

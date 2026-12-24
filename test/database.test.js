@@ -518,6 +518,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec('reset role');
     await database.exec(await readFile(new URL('../supabase/migrations/202612240001_fabric_planning.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612240002_auto_allocations.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612240003_job_card.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
@@ -580,6 +581,44 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       await login(viewer);
       assert.equal((await report()).total,491);
     }
+    await test('only admins can set a lot payment, even after closure',async()=>{
+      const current=async()=> (await record('PLAN')).lot;
+      const save=async(rev,card,payment)=> (await database.query(
+        'select public.save_job_card($1,$2,$3,$4) as rev',['PLAN',rev,card===null?null:JSON.stringify(card),payment]
+      )).rows[0].rev;
+      const card={worker:'Vishal',issued_on:'2026-12-24',rate:'12.50',balance_thread:'96'};
+      await login(admin);
+      const initial=await current();
+      const read=async()=> (await database.query("select public.get_job_card('PLAN') as data")).rows[0].data;
+      assert.equal(await read(),null);
+      let rev=await change('PLAN',initial.revision,'lot','update',{status:'open'});
+      await assert.rejects(save(rev,{...card,rate:'-1'},null),/rate/);
+      await assert.rejects(save(rev,{...card,elastic_status:'bad'},null),/Invalid job/);
+      rev=await save(rev,{...card,elastic_status:'OK',elastic_date:'2026-12-24',narration:'private note'},null);
+      const original=await read();
+      assert.equal(original.job_payment,'Pending');
+      for(const status of ['open','complete']){
+        if(status==='complete') rev=await change('PLAN',rev,'lot','update',{status});
+        for(const role of [viewer,staff,unassigned]){
+          await login(role);
+          await assert.rejects(read(),{code:'42501'});
+          await assert.rejects(database.exec('select * from cutting_private.job_cards'),{code:'42501'});
+          await assert.rejects(save(rev,null,'Paid'),{code:'42501'});
+          await assert.rejects(save(rev,card,null),{code:'42501'});
+          if(role===staff) assert.ok(!JSON.stringify(await record('PLAN')).includes('private note'));
+        }
+        await login(admin);
+      }
+      await assert.rejects(save(rev,null,'Unset'),/Invalid job/);
+      const next=await save(rev,null,'Paid');
+      await assert.rejects(save(rev,null,'Pending'),{code:'40001'});
+      rev=next;
+      assert.equal((await read()).job_payment,'Paid');
+      assert.equal((await current()).status,'complete');
+      assert.deepEqual((await read()).job_card,original.job_card);
+      rev=await change('PLAN',rev,'lot','delete',{});
+      await assert.rejects(save(rev,null,'Pending'),{code:'P0002'});
+    });
   } finally {
     await database.close();
   }

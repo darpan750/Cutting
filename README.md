@@ -112,3 +112,9 @@ On a cutting worksheet, use ← and → to move through editable boxes. Use ↑ 
 - Choose **Add group**, select sizes and check the measured main and balance fabric. A shared row divides its metres by actual piece count. The remaining fabric appears separately as samples, other use, waste and net difference. Each size can belong to one group. Each group receives a share of positive outside-cutting metres proportional to its regular plus balance pieces out of all lot pieces, including ungrouped sizes. The group average is (measured group metres + share) ÷ group pieces. This affects averages only. It leaves physical bale usage and saved measured cuts unchanged. If cutting exceeds inward fabric, the shortage stays visible and no extra metres are shared. The lot average still uses all inward fabric and all pieces.
 - Enter **Cutting Master** and **Jobber** on the worksheet. The lot view, PDF and Excel reports include both names.
 - Reports include the lay and MIX breakdown and the group averages in print, PDF and Excel. Partial lot filters omit group averages. Cross-fabric MIX rows are grouped as MIX.
+
+### Stitching job cards
+
+Open **Cutting Book**, select a lot and choose **Add jobwork** under **Stitching job card**. The card reads sizes, regular pieces and balance pieces from the lot. Enter a jobber, issue date, one rate per piece for the lot, and optional row numbers, thread codes and instructions. Save the card to access it from an admin account. Open View job card to print, download or share the PDF including the rate and payment status. Use **Edit lot** to correct the source quantities. The separate issue and return register retains earlier entries.
+
+Only an admin can choose **Change payment**, select **Paid** or **Pending** and press **Save payment**. This also works on closed lots. Archived lots remain read-only. Staff and viewers cannot read or edit stitching cards. The payment flag records a status only and does not transfer funds.

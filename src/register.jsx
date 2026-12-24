@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { checked, client, rpc, useResource } from './api.js';
+import { JobCard } from './job-card.jsx';
 import { CuttingSheet } from './worksheet.jsx';
 import { LotEditor } from './editor.jsx';
 import { GroupTable, BalancePieces, Controls, Cutting, Fabric, LotOverview, customFacts, statusLabel } from './lot-view.jsx';
@@ -84,8 +85,8 @@ function Jobwork({ record, settings, permissions }) {
   const labelFor = (key,label) => fieldLabel(settings,'jobwork',key,label);
   const showBundle = fieldVisible(settings,'jobwork','bundle');
   const showSign = fieldVisible(settings,'jobwork','signed_by');
-  return <Panel title="Karigar issue & receive" secondary="Jobwork for this lot" actions={permissions.canWrite &&
-    <button type="button" className="button small secondary" onClick={() => permissions.open({ entity:'jobwork' })}>Add jobwork</button>}>
+  return <Panel title="Karigar issue & receive" secondary="Separate issue and return entries" actions={permissions.canWrite &&
+    <button type="button" className="button small secondary" onClick={() => permissions.open({ entity:'jobwork' })}>Add issue / return</button>}>
     {!record.jobwork.length ? <Empty>No jobwork recorded.</Empty> : <>
       <DataTable label="Jobwork issue and receive" headings={[labelFor('work_type','Work type'),labelFor('issued_on','Issued on'),labelFor('worker','Karigar'),
         ...(showBundle ? [labelFor('bundle','Bundle / size')] : []),labelFor('issued','Issued'),labelFor('received_on','Received on'),labelFor('received','Good pcs'),
@@ -179,7 +180,11 @@ function DeleteArchivedLot({ record, current, close, deleted }) {
 }
 
 export function LotPage({ lotNo, signal, role, settings, onSaved }) {
-  const load = useCallback(() => rpc('lot_record',{ lot:lotNo }), [lotNo]);
+  const load = useCallback(async () => {
+    const data=await rpc('lot_record',{ lot:lotNo });
+    if(role==='admin' && data?.lot) data.stitching=await rpc('get_job_card',{lot:lotNo});
+    return data;
+  }, [lotNo,role]);
   const { data:record, loading, error, refresh } = useResource(load,lotNo,signal);
   const [editor, setEditor] = useState(null);
   const lot = record?.lot;
@@ -214,12 +219,13 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <div className="print-only"><strong>{settings.business_name}</strong><p>LOT CUTTING & JOBWORK REGISTER</p></div>
     <ErrorNotice error={error} retry={refresh} />
     <LotOverview {...view} role={role}/>
+    {isAdmin && <JobCard key={lotNo} {...view} onSaved={onSaved}/>}
     <Fabric {...view}/>
     <Cutting {...view}/>
     <BalancePieces {...view}/>
     <GroupTable {...view}/>
     {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title={fieldLabel(settings,'lot','remarks','Accessories & remarks')}><p className="remarks">{lot.remarks}</p></Panel>}
-    {(canWrite || record.jobwork.length > 0) && <Jobwork {...view}/>}
+    {isAdmin && record.jobwork.length > 0 && <Jobwork {...view}/>}
     <div className="signatures print-only"><span>Cutting master</span><span>Supervisor</span><span>Authorized sign</span></div>
     {role !== 'viewer' && <Audit lot={lotNo} signal={signal} />}
     {activeEditor}
