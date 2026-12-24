@@ -547,7 +547,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       assert.equal(created.lot.jobber,'Workshop A');
       assert.deepEqual(created.lot.size_groups.map(g=>g.metres),[67.4,338.52]);
       const reopened=editSheet(created,settings2);
-      assert.deepEqual(draftGroups(reopened,measure(reopened),[],settings2).groups.map(g=>g.avg),[67.4/101,338.52/390]);
+      assert.deepEqual(draftGroups(reopened,measure(reopened),[],settings2).groups.map(g=>g.avg),[(67.4+4.08/491*101)/101,(338.52+4.08/491*390)/390]);
       assert.equal(measure(reopened).balance,7.7);
       reopened.jobber='Workshop B';
       reopened.balances[0].counts['28']=10;

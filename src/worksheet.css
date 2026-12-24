@@ -270,3 +270,10 @@ dialog .design-fields .repeat-picker { grid-column:1/-1; }
 .edit-view .sheet-actions .button.primary { margin-left:auto; }
 .edit-view .size-grid .lay-cell input { min-width:5rem; }
 .edit-view :is(.roll-grid,.size-grid) input:placeholder-shown::placeholder { color:#34526a; }
+
+@media screen {
+  .worksheet :is(input,select) { scroll-margin-block:5rem 8rem; }
+  .worksheet .size-grid td:not(:first-child) input { scroll-margin-inline-start:8rem; }
+  .worksheet :is(input,select):focus-visible { outline:2px solid #007c75; outline-offset:-2px; }
+}
+@media (hover:none) and (pointer:coarse) { .worksheet .key-hint { display:none; } }

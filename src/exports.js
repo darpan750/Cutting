@@ -38,15 +38,16 @@ export async function downloadExcel(report, title, context) {
   if (report.rows.length) sheet.autoFilter = `A4:E${4 + report.rows.length}`;
   for (const t of report.tables || []) {
     const detail=workbook.addWorksheet(t.title,{views:[{state:'frozen',ySplit:3}]});
-    detail.columns=[48,24,26,20,32].map(width=>({width}));
+    detail.columns=[48,24,26,20,32,20,20].slice(0,t.headers.length).map(width=>({width}));
+    const last=detail.getColumn(t.headers.length).letter;
     detail.addRow([title]);
-    detail.mergeCells('A1:E1');
+    detail.mergeCells('A1:'+last+'1');
     detail.addRow([context]);
-    detail.mergeCells('A2:E2');
+    detail.mergeCells('A2:'+last+'2');
     detail.addRow(t.headers);
     detail.getRow(3).font={bold:true};
     for(const row of t.rows) detail.addRow(row).alignment={wrapText:true,vertical:'middle'};
-    detail.autoFilter='A3:E'+(3+t.rows.length);
+    detail.autoFilter='A3:'+last+(3+t.rows.length);
   }
   saveBlob(new Blob([await workbook.xlsx.writeBuffer()], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'cutting-production.xlsx');
 }
@@ -71,7 +72,7 @@ export async function downloadPdf(report, title, filters) {
   canvas.width = 1600;
   canvas.height = 1131;
   const context = canvas.getContext('2d');
-  const columns = [60,550,810,1050,1290];
+  let columns;
   let y;
   let page = 0;
   function paint(text, x, top, weight = 400, size = 25, color = '#13243b') {
@@ -103,6 +104,7 @@ export async function downloadPdf(report, title, filters) {
   }
   for (const table of [{headers:headings,rows:reportRows(report)},...(report.tables || [])]) {
     current=table;
+    columns=table.headers.length===7 ? [60,420,610,855,1005,1160,1360] : [60,550,810,1050,1290];
     if(page) pdf.addPage();
     start();
     table.rows.forEach((row,index)=>{

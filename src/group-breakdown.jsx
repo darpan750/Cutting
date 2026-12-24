@@ -1,5 +1,6 @@
 import { number, roundMetres } from './model.js';
 import { metres } from './ui.jsx';
+import { fabricPerPiece } from './production.js';
 import './group-breakdown.css';
 
 function SizeBreakdown({ group }) {
@@ -22,10 +23,15 @@ function GroupFigures({group:g,index}) {
   return <div className="group-figures" aria-live="polite">
     <div><span>Regular</span><strong>{number(g.main)} pcs</strong><small>{metres(g.mainMetres)}</small></div>
     <div><span>Balance</span><strong>{number(g.balance)} pcs</strong><small>{metres(g.balanceMetres)}</small></div>
-    <div className="group-combined"><span>Total</span><strong>{number(g.pieces)} pcs</strong>
+    <div className="group-combined"><span>Measured</span><strong>{number(g.pieces)} pcs</strong>
       <output aria-label={'Group '+(index+1)+' metres'}>{metres(g.metres)}</output></div>
     <div className="group-average"><span>Average</span><strong>{g.avg==null?'—':g.avg.toFixed(3)} <small>m/pc</small></strong>
-      <small>{g.pieces ? metres(g.metres)+' ÷ '+number(g.pieces) : 'Choose sizes'}</small></div>
+      <small>{g.pieces ? metres(g.allocated)+' ÷ '+number(g.pieces) : 'Choose sizes'}</small></div>
+    <div className="group-share">
+      <span>Cut <b>{metres(g.metres)}</b></span>
+      <span>+ Share <b>{metres(g.share)}</b></span>
+      <span>= Allocated <b>{metres(g.allocated)}</b></span>
+    </div>
   </div>;
 }
 
@@ -83,6 +89,9 @@ export function GroupSummary({groups,measured,pieces,inward,sample,other,waste,r
       <div>Ungrouped <strong>{metres(ungrouped)} · {number(unassigned)} pcs</strong></div>
       <div>Outside cutting <strong className={outside<0?'over':''}>{metres(outside)}</strong></div>
     </div>
+    {outside>0 && pieces>0 && <p><strong>Share per piece</strong> · {metres(outside)} ÷ {number(pieces)} = {fabricPerPiece(outside,pieces).toFixed(5)} m/pc.
+      Each group gets this share for every regular and balance piece. Ungrouped pieces keep their share.</p>}
+    {outside<0 && <p className="over">Cutting exceeds inward fabric. No extra metres are shared.</p>}
     <p>Outside cutting includes sample {metres(sample)}, other {metres(other)}, waste {metres(waste)} and fabric difference {metres(remaining)}.</p>
   </div>;
 }

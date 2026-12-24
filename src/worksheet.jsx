@@ -1,3 +1,4 @@
+import { moveWorksheetFocus } from './worksheet-keys.js';
 import { Planning } from './planning.jsx';
 import { rateSet, mixLabel } from './production.js';
 import { useEffect, useRef, useState } from 'react';
@@ -134,7 +135,7 @@ function PrintSheet({ sheet, data, showWidth }) {
     <h2>Balance Pieces</h2>
     {data.balances.map(b => <p key={b.id}><b>Bale {source(b)}</b> · {sheet.balance_sizes.filter(s => Number(b.counts[s])>0).map(s => s+' × '+b.counts[s]).join(', ')} · {qty(b.total)} {rateSet(b) && '× '+b.rateMetres+' m/pc'} · {m(b.metres)} · {b.details}</p>)}
     <p>{qty(data.balancePieces)} · {m(data.balance)}</p>
-    {data.plan.groups.map((g,i)=><p key={i}>{g.name || 'Group '+(i+1)} · Sizes {g.sizes.join(', ')} · Regular {qty(g.main)} ({m(g.mainMetres)}) · Balance {qty(g.balance)} ({m(g.balanceMetres)}) · Total {m(g.metres)} / {qty(g.pieces)} = {g.avg?.toFixed(3) ?? '—'} m/pc</p>)}
+    {data.plan.groups.map((g,i)=><p key={i}>{g.name || 'Group '+(i+1)} · Sizes {g.sizes.join(', ')} · Regular {qty(g.main)} ({m(g.mainMetres)}) · Balance {qty(g.balance)} ({m(g.balanceMetres)}) · Cut {m(g.metres)} + Share {m(g.share)} = {m(g.allocated)} / {qty(g.pieces)} = {g.avg?.toFixed(3) ?? '—'} m/pc</p>)}
     <p>Outside cutting {m(data.plan.outside)} · Fabric difference {m(data.remaining)}</p>
     <p>Consumption {m(data.main)} main + {m(data.sample)} sample + {m(data.balance)} balance + {m(data.other)} other = {m(data.consumed)}</p>
     <p>Average {data.pieces ? m(data.inward)+' ÷ '+qty(data.pieces)+' = '+data.average.toFixed(3)+' m/pc' : '—'}</p>
@@ -315,7 +316,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
   ];
   return <>
     {!record && <PrintSheet sheet={sheet} data={data} showWidth={showWidth}/>}
-    <form className="worksheet no-print" onSubmit={submit} onInvalidCapture={e=>{
+    <form className="worksheet no-print" onKeyDown={moveWorksheetFocus} onSubmit={submit} onInvalidCapture={e=>{
       for(let node=e.target.parentElement;node;node=node.parentElement) if(node.tagName==='DETAILS') node.open=true;
     }}>
       {record ? <div className="sheet-heading">
@@ -360,6 +361,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
         <section className="sheet-card">
           <div className="sheet-line"><h2>Fabric Rolls</h2>
             <button className="button" type="button" onClick={() => update(addRoll(sheet))}>＋ Add Roll</button></div>
+          <p className="balance-hint key-hint">Use ← ↑ ↓ → to move between boxes. Press Alt + ↓ to open a list.</p>
           <DataTable label="Fabric Rolls" className="roll-grid" headings={['Sr.',...rollFields.map(field=>field[3]),'Difference','']}>
             <tbody>{data.rolls.map((r,i) => r.prior ? <tr className="saved-roll" key={r.id}>
               <td data-label="Roll ">{i+1}</td>

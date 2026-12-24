@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { SavedPhoto } from './design.jsx';
 import { fabrics, photoKeys, previousDesign } from './design-options.js';
 import { lotSizes, shrinkages } from './worksheet.js';
-import { dateLabel, fieldLabel, fieldVisible, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
+import { roundMetres, dateLabel, fieldLabel, fieldVisible, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
 import { DataTable, Dialog, Empty, FabricDifference, Facts, Panel, metres } from './ui.jsx';
 
 const paths = {
@@ -273,7 +273,7 @@ export function BalancePieces({ record,settings,permissions,summary }) {
 
 export function GroupTable({record,settings,summary,permissions}) {
   const counts=quantities(record.cuts,settings);
-  const groups=groupStats(readGroups(record.lot,settings),counts);
+  const groups=groupStats(readGroups(record.lot,settings),counts,roundMetres(summary.inward-summary.main-summary.balance));
   if(!groups.length && !permissions.canWrite) return null;
   const edit=()=>permissions.open({entity:'lot',row:record.lot,focusGroups:true});
   return <Panel title="Size-group averages" actions={permissions.canWrite &&

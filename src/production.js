@@ -110,7 +110,14 @@ export function quantities(cuts,settings) {
   return counts;
 }
 
-export function groupStats(groups,counts) {
+// Share only positive fabric outside measured cuts. Every piece, including
+// ungrouped and balance pieces, has the same share. Round only for display.
+export function fabricPerPiece(outside,pieces) {
+  return pieces>0 ? Math.max(0,outside)/pieces : 0;
+}
+
+export function groupStats(groups,counts,outside=0) {
+  const perPiece=fabricPerPiece(outside,sum([...counts.values()].map(v=>v.main+v.balance)));
   const grouped=new Set(groups.flatMap(g=>g.sizes));
   // Keep each column reconciled with its own measured total. Include
   // unassigned sizes in rounding so an incomplete group never takes their share.
@@ -130,8 +137,11 @@ export function groupStats(groups,counts) {
     }));
     const main=sum(breakdown.map(s=>s.main)),balance=sum(breakdown.map(s=>s.balance));
     const metres=roundMetres(mainMetres+balanceMetres);
+    const pieces=main+balance;
+    const share=perPiece*pieces;
+    const allocated=metres+share;
     return {...g,metres,main,balance,mainMetres,balanceMetres,breakdown,
-      pieces:main+balance,avg:averageMetres(metres,main+balance)};
+      pieces,share,allocated,avg:averageMetres(allocated,pieces)};
   });
 }
 
@@ -140,10 +150,11 @@ export function draftGroups(sheet,data) {
   for(const [sizes,rows,key] of [[sheet.sizes,data.regular,'main'],[sheet.balance_sizes||[],data.balanceRows,'balance']]) {
     for(const r of rows) addUsage(counts,sizes.map(s=>[s,Object.hasOwn(r.counts,s)?r.counts[s]:0]),key,key==='main'?r.main:r.metres);
   }
-  const groups=groupStats(sheet.groups||[],counts);
   const measured=roundMetres(data.main+data.balance+sum(data.rolls.flatMap(r=>[r.prior?.main,r.prior?.balance])));
+  const outside=roundMetres(data.inward-measured);
+  const groups=groupStats(sheet.groups||[],counts,outside);
   return {counts,groups,measured,ungrouped:roundMetres(measured-sum(groups.map(g=>g.metres))),
-    outside:roundMetres(data.inward-measured),waste:roundMetres(data.waste+sum(data.rolls.map(r=>r.prior?.waste)))};
+    outside,waste:roundMetres(data.waste+sum(data.rolls.map(r=>r.prior?.waste)))};
 }
 
 export function savedGroups(data) {
@@ -186,18 +197,18 @@ export function reportTables(details,settings) {
     if(full) outside.push([lot.lot_no,roundMetres(sum(lot.batches.map(b=>b.sample_metres))),
       roundMetres(sum(lot.batches.map(b=>b.other_metres))),stats.waste,stats.remaining]);
     if(!full) {
-      groups.push(['Partial lot · allocation omitted',lot.lot_no,'—','—','—']);
+      groups.push(['Partial lot · allocation omitted',lot.lot_no,'—','—','—','—','—']);
       continue;
     }
-    groupStats(readGroups(lot,settings),quantities(lot.cuts,settings)).forEach((g,i)=>{
+    groupStats(readGroups(lot,settings),quantities(lot.cuts,settings),roundMetres(stats.inward-measured)).forEach((g,i)=>{
       groups.push([(g.name || 'Group '+(i+1))+' · '+g.sizes.join(', '),lot.lot_no,
-        g.main+' + '+g.balance+' = '+g.pieces,Number(g.metres),g.avg==null?'—':Number(g.avg.toFixed(3))]);
+        g.main+' + '+g.balance+' = '+g.pieces,g.metres,roundMetres(g.share),roundMetres(g.allocated),g.avg==null?'—':Number(g.avg.toFixed(3))]);
     });
   }
   return [
     {title:'Cutting team and fabric',headers:['Lot','Cutting Master','Jobber','Cutting m','Outside cut m'],rows:teams},
     {title:'Outside cutting',headers:['Lot','Sample m','Other m','Waste m','Difference m'],rows:outside},
     {title:'Lay lengths and balance fabric',headers:['Bale / MIX split','Lot','Lay m / Layers','Main m','Balance pcs / m'],rows:lays},
-    {title:'Size-group averages',headers:['Group / sizes','Lot','Main + balance','Allocated m','Avg m/pc'],rows:groups}
+    {title:'Size-group averages',headers:['Group / sizes','Lot','Main + balance','Cut m','Share m','Allocated m','Avg m/pc'],rows:groups}
   ].filter(t=>t.rows.length);
 }

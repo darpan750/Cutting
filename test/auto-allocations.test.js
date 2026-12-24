@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addRoll, blankSheet, measure, newRow, productionPayload, setParts } from '../src/worksheet.js';
-import { groupStats, quantities, mixRows, splitMetres, validatePlan } from '../src/production.js';
+import { groupStats, reportTables, quantities, mixRows, splitMetres, validatePlan } from '../src/production.js';
 import { roundMetres } from '../src/model.js';
 
 const sizes=['26','28','30','32','34','36','38','40'];
 const settings={sizes:sizes.map((label,id)=>({label,id,active:true}))};
 
-test('4621 uses measured fabric for 56 and 195 pieces and separates samples and leftovers',()=>{
+test('4621 shares outside fabric across 56 and 195 pieces without changing measured usage',()=>{
   const sheet=blankSheet(settings);
   Object.assign(sheet,{lot_no:'4621',lay:'4.34',colour:'LYCRA',balance_sizes:['26','28','30']});
   for(let i=1;i<=3;i++) Object.assign(sheet,addRoll(sheet));
@@ -24,7 +24,12 @@ test('4621 uses measured fabric for 56 and 195 pieces and separates samples and 
   Object.assign(sheet.balances[0],{roll:'MIX',counts:{26:4,28:3,30:4},rateMetres:'0.70'});
   sheet.groups=[{name:'Small',sizes:small,metres:70},{name:'Big',sizes:big,metres:340}];
   const data=measure(sheet);
-  assert.deepEqual(data.plan.groups.map(g=>[g.pieces,g.metres,g.avg.toFixed(3)]),[[56,67.4,'1.204'],[195,338.52,'1.736']]);
+  assert.deepEqual(data.plan.groups.map(g=>[g.pieces,g.metres,g.avg.toFixed(3)]),[[56,67.4,'1.220'],[195,338.52,'1.752']]);
+  const [smallGroup,largeGroup]=data.plan.groups;
+  assert.equal(smallGroup.share,4.08/251*56);
+  assert.equal(largeGroup.share,4.08/251*195);
+  assert.equal(roundMetres(smallGroup.allocated+largeGroup.allocated),410);
+  assert.equal(smallGroup.avg,(67.4+4.08/251*56)/56);
   assert.deepEqual([data.plan.outside,data.sample,data.remaining,data.plan.ungrouped],[4.08,1.7,2.38,0]);
   assert.equal(data.average,410/251);
   assert.deepEqual(data.plan.groups.map(g=>[g.mainMetres,g.balanceMetres]),[[59.7,7.7],[338.52,0]]);
@@ -73,6 +78,11 @@ test('a row spanning groups splits measured metres by pieces and conserves every
   assert.equal(plan.ungrouped,0.333);
   assert.equal(roundMetres(plan.groups.reduce((n,g)=>n+g.metres,plan.ungrouped)),1);
   assert.equal(plan.outside,9);
+  assert.deepEqual(plan.groups.map(g=>g.share),[3,3]);
+  sheet.rolls[0].metres=0.5;
+  const shortage=measure(sheet).plan;
+  assert.equal(shortage.outside,-0.5);
+  assert.ok(shortage.groups.every(g=>g.share===0 && g.avg===g.metres));
 });
 
 test('size breakdown matches edit, saved and appended balance-only sizes',()=>{
@@ -96,4 +106,17 @@ test('size breakdown matches edit, saved and appended balance-only sizes',()=>{
   sheet.balances[0].counts={30:1};
   const [updated]=measure(sheet).plan.groups;
   assert.deepEqual([updated.main,updated.balance,updated.mainMetres,updated.balanceMetres,updated.metres],[1,4,0.333,2.8,3.133]);
+});
+
+test('reports share outside metres over all pieces, skip partial lots and handle empty groups',()=>{
+  const lot={lot_no:'X',batches:[{id:1,metres:12,sample_metres:1,other_metres:0.5}],
+    cuts:[{batch_id:1,main_used:6,balance_used:2,waste_metres:0.2,quantities:[
+      {size_id:0,pieces:2,balance_pieces:0},{size_id:1,pieces:0,balance_pieces:3}]}],
+    size_groups:[{name:'Balance',sizes:[1],metres:2}]};
+  const rows=reportTables([lot,{...lot,size_groups:null}],settings).at(-1).rows;
+  assert.deepEqual(rows[0],['Balance · 28','X','0 + 3 = 3',2,2.4,4.4,1.467]);
+  assert.equal(rows[1].length,rows[0].length);
+  assert.equal(rows[1].at(-1),'—');
+  const [empty]=groupStats([{sizes:[]}],new Map(),10);
+  assert.deepEqual([empty.share,empty.allocated,empty.avg],[0,0,null]);
 });

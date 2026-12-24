@@ -41,6 +41,12 @@
 .group-average { background:#e0f5f0; }
 .group-average strong { color:#006a61; font-size:1.19rem; }
 .group-average strong small { font-size:.78rem; }
+.group-figures > .group-share {
+  grid-column:1/-1; display:flex; flex-wrap:wrap; gap:.3rem .8rem;
+  padding:.55rem .75rem; border-top:1px solid var(--group-line); border-left:0;
+}
+.group-share b { color:var(--group-ink); }
+.group-share span:last-child b { color:#006a61; }
 .size-detail { margin-top:.55rem; }
 .size-detail > summary { width:fit-content; cursor:pointer; font-size:.87rem; font-weight:650; color:#006b64; padding:.2rem 0; }
 .size-detail-grid { border:1px solid var(--group-line); border-radius:8px; margin-top:.5rem; overflow:hidden; }
