@@ -19,18 +19,53 @@ export function mixRows(data) {
   return rows;
 }
 
-// Distribute metres, never piece counts. Round cumulative amounts so every
-// millimetre belongs to one bale even when the row includes waste or balance.
+// Distribute at the precision of the stored metre fields. The largest
+// fractional shares get the spare millimetres, so totals reconcile exactly.
+function distribute(metres,weights) {
+  const total=sum(weights);
+  if(!(total>0 && metres>0)) return weights.map(()=>0);
+  const mm=Math.round(metres*1000);
+  const raw=weights.map(w=>mm*(w/total));
+  const parts=raw.map(Math.floor);
+  const order=parts.map((v,i)=>({i,remainder:raw[i]-v})).sort((a,b)=>b.remainder-a.remainder);
+  const spare=mm-sum(parts);
+  for(const {i} of order.slice(0,spare)) parts[i]++;
+  return parts.map(n=>n/1000);
+}
+
+// Charge dedicated rows first. Then share each MIX row across all remaining
+// bales, reducing the pool before the next row (including balance cutting).
+export function allocateMix(rolls,regular,balanceRows) {
+  // Resolve equal rounding remainders consistently after the database reorders bales.
+  if(!regular.some(isMix) && !balanceRows.some(isMix)) return;
+  const ordered=[...rolls].sort((a,b)=>String(a.bale).localeCompare(String(b.bale),'en',{numeric:true}));
+  const available=ordered.map(r=>Math.max(0,roundMetres(Number(r.metres)-sum([
+    r.sample,r.other,r.prior?.used,r.prior?.waste,
+    ...regular.filter(c=>c.roll===r.id).flatMap(c=>[c.main,c.waste_metres]),
+    ...balanceRows.filter(c=>c.roll===r.id).flatMap(c=>[c.metres,c.paired?0:c.waste_metres])
+  ]))));
+  for(const {row,needed} of mixRows({regular,balanceRows})) {
+    const shares=distribute(Math.min(needed,roundMetres(sum(available))),available);
+    row.mix={};
+    shares.forEach((share,i)=>{
+      if(share>0) row.mix[ordered[i].id]=share;
+      available[i]=roundMetres(available[i]-share);
+    });
+    const paired=balanceRows.find(b=>b.paired && b.id===row.id);
+    if(paired) paired.mix=row.mix;
+  }
+}
+
+// A legacy entry can contain regular and balance quantities together.
+// Split the saved consumption without duplicating the piece counts.
 export function apportion(mix,main,balance,waste) {
-  const total=roundMetres(main+balance+waste);
-  let offset=0;
-  return Object.entries(mix).filter(([,v])=>Number(v)>0).map(([id,v])=>{
-    const start=offset;
-    offset=roundMetres(offset+Number(v));
-    const mainPart=total ? roundMetres(main*offset/total)-roundMetres(main*start/total) : 0;
-    const usedPart=total ? roundMetres((main+balance)*offset/total)-roundMetres((main+balance)*start/total) : 0;
-    return {id,main:roundMetres(mainPart),balance:roundMetres(usedPart-mainPart),waste:roundMetres(Number(v)-usedPart)};
-  });
+  const ids=Object.keys(mix).sort();
+  const weights=ids.map(id=>Number(mix[id]));
+  const available=roundMetres(sum(weights));
+  const mainParts=distribute(Math.min(available,main),weights);
+  const remaining=weights.map((v,i)=>roundMetres(v-mainParts[i]));
+  const balanceParts=distribute(Math.min(roundMetres(sum(remaining)),balance),remaining);
+  return ids.map((id,i)=>({id,main:mainParts[i],balance:balanceParts[i],waste:roundMetres(remaining[i]-balanceParts[i])}));
 }
 
 export function baleCuts(cuts,id) {
@@ -52,54 +87,76 @@ export function mixLabel(cut,batches) {
 export function readGroups(lot,settings) {
   return (lot.size_groups || []).map(g=>({...g,sizes:g.sizes.map(id=>settings.sizes.find(s=>s.id===id)?.label).filter(Boolean)}));
 }
-export function groupStats(groups,counts) {
-  return groups.map(g=>{
-    const main=sum(g.sizes.map(s=>counts.get(s)?.main));
-    const balance=sum(g.sizes.map(s=>counts.get(s)?.balance));
-    return {...g,main,balance,pieces:main+balance,avg:averageMetres(Number(g.metres),main+balance)};
-  });
+// Each run has one measured length. Within a run split by actual pieces,
+// keeping main and balance metres separate even for combined legacy entries.
+function addUsage(counts,items,key,metres) {
+  const total=sum(items.map(([,pieces])=>pieces));
+  for(const [size,pieces] of items) {
+    const prev=counts.get(size) || {main:0,balance:0,metres:0};
+    const used=total ? Number(metres||0)*Number(pieces||0)/total : 0;
+    counts.set(size,{...prev,[key]:prev[key]+Number(pieces||0),metres:prev.metres+used});
+  }
 }
+
 export function quantities(cuts,settings) {
+  const sizes=new Map(settings?.sizes.map(s=>[s.id,s.label]));
   const counts=new Map();
-  for(const c of cuts) for(const q of c.quantities) {
-    const label=settings.sizes.find(s=>s.id===q.size_id)?.label;
-    const row=counts.get(label)||{main:0,balance:0};
-    counts.set(label,{main:row.main+Number(q.pieces),balance:row.balance+Number(q.balance_pieces)});
+  for(const c of cuts) {
+    const items=key=>c.quantities.map(q=>[sizes.get(q.size_id),q[key]]);
+    addUsage(counts,items('pieces'),'main',c.main_used);
+    addUsage(counts,items('balance_pieces'),'balance',c.balance_used);
   }
   return counts;
 }
-export function draftGroups(sheet,data,prior,settings) {
-  const counts=quantities(prior||[],settings);
-  for(const [list,key,values] of [[sheet.sizes,'main',data.bySize],[sheet.balance_sizes,'balance',data.balanceBySize]]) {
-    list.forEach((label,index)=>{
-      const row=counts.get(label)||{main:0,balance:0};
-      row[key]+=values[index];
-      counts.set(label,row);
-    });
-  }
-  return {counts,groups:groupStats(sheet.groups||[],counts)};
+
+export function groupStats(groups,counts) {
+  const grouped=new Set(groups.flatMap(g=>g.sizes));
+  const weights=groups.map(g=>sum(g.sizes.map(s=>counts.get(s)?.metres)));
+  weights.push(sum([...counts].filter(([s])=>!grouped.has(s)).map(([,v])=>v.metres)));
+  const assigned=distribute(roundMetres(sum(weights)),weights);
+  return groups.map((g,i)=>{
+    const main=sum(g.sizes.map(s=>counts.get(s)?.main));
+    const balance=sum(g.sizes.map(s=>counts.get(s)?.balance));
+    const metres=assigned[i];
+    return {...g,metres,main,balance,pieces:main+balance,avg:averageMetres(metres,main+balance)};
+  });
 }
+
+export function draftGroups(sheet,data) {
+  const counts=new Map(sheet.priorSizes || []);
+  for(const [sizes,rows,key] of [[sheet.sizes,data.regular,'main'],[sheet.balance_sizes||[],data.balanceRows,'balance']]) {
+    for(const r of rows) addUsage(counts,sizes.map(s=>[s,Object.hasOwn(r.counts,s)?r.counts[s]:0]),key,key==='main'?r.main:r.metres);
+  }
+  const groups=groupStats(sheet.groups||[],counts);
+  const measured=roundMetres(data.main+data.balance+sum(data.rolls.flatMap(r=>[r.prior?.main,r.prior?.balance])));
+  return {counts,groups,measured,ungrouped:roundMetres(measured-sum(groups.map(g=>g.metres))),
+    outside:roundMetres(data.inward-measured),waste:roundMetres(data.waste+sum(data.rolls.map(r=>r.prior?.waste)))};
+}
+
+export function savedGroups(data) {
+  return data.plan.groups.map(({name,sizes,metres})=>({name,sizes,metres}));
+}
+
 export function validatePlan(sheet,data) {
   for (const row of data.balanceRows) {
     if(rateSet(row) && (!row.total || !(Number(row.rateMetres)>0))) throw Error('Enter balance pieces and a positive rate, or clear metres per piece.');
   }
   const labels=new Set();
-  for(const g of sheet.groups || []) {
-    if(!g.sizes.length || !(Number(g.metres)>0)) throw Error('Select sizes and enter allocated metres for each group.');
+  for(const g of data.plan.groups) {
+    if(!g.sizes.length || !g.pieces) throw Error('Choose sizes with pieces for each group, or remove the empty group.');
     for(const s of g.sizes) {
       if(labels.has(s)) throw Error('Size '+s+' belongs to more than one group.');
       labels.add(s);
     }
   }
-  if(roundMetres(sum((sheet.groups || []).map(g=>g.metres)))>data.inward) throw Error('Size group allocations exceed total inward fabric.');
-  for(const {row,label,remaining} of mixRows(data)) {
-    const sources=Object.entries(row.mix||{}).filter(([,v])=>Number(v)>0);
-    if(sources.length<2 || sources.some(([id])=>!sheet.rolls.some(r=>r.id===id))) throw Error(label+' needs metres from at least two different bales.');
-    if(remaining!==0) throw Error('Check the MIX split for '+label+'. Allocations must match the row fabric.');
+  for(const {row,label,needed,remaining} of mixRows(data)) {
+    if(!needed && !row.total && !row.saved) continue;
+    if(!(needed>0)) throw Error(label+' needs fabric usage. Enter layers and a lay length, main metres or balance metres per piece.');
+    if(remaining>0) throw Error(label+' is short by '+remaining+' m. Check inward fabric and the other cuts before saving.');
   }
 }
 export function reportTables(details,settings) {
-  const lays=[],groups=[];
+  const lays=[],groups=[],teams=[],outside=[];
   for(const lot of details) {
     for(const c of lot.cuts) {
       const bale=hasMix(c) ? mixLabel(c,lot.batches) : lot.batches.find(b=>b.id===c.batch_id)?.batch_no;
@@ -108,7 +165,14 @@ export function reportTables(details,settings) {
       lays.push([bale,lot.lot_no,(c.marker_metres ?? '—')+' / '+(c.layers ?? '—'),c.main_used,
         balance+rate+' / '+c.balance_used+' m']);
     }
-    if(lot.size_groups===null) {
+    const full=lot.size_groups!==null;
+    const stats=reconcile(lot.batches,lot.cuts);
+    const measured=roundMetres(stats.main+stats.balance);
+    teams.push([lot.lot_no,settings.hidden_fields?.includes('lot.cutting_master')?'—':lot.cutting_master || '—',lot.jobber || '—',
+      measured,full?roundMetres(stats.inward-measured):'Partial lot']);
+    if(full) outside.push([lot.lot_no,roundMetres(sum(lot.batches.map(b=>b.sample_metres))),
+      roundMetres(sum(lot.batches.map(b=>b.other_metres))),stats.waste,stats.remaining]);
+    if(!full) {
       groups.push(['Partial lot · allocation omitted',lot.lot_no,'—','—','—']);
       continue;
     }
@@ -118,6 +182,8 @@ export function reportTables(details,settings) {
     });
   }
   return [
+    {title:'Cutting team and fabric',headers:['Lot','Cutting Master','Jobber','Cutting m','Outside cut m'],rows:teams},
+    {title:'Outside cutting',headers:['Lot','Sample m','Other m','Waste m','Difference m'],rows:outside},
     {title:'Lay lengths and balance fabric',headers:['Bale / MIX split','Lot','Lay m / Layers','Main m','Balance pcs / m'],rows:lays},
     {title:'Size-group averages',headers:['Group / sizes','Lot','Main + balance','Allocated m','Avg m/pc'],rows:groups}
   ].filter(t=>t.rows.length);

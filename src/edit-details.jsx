@@ -3,7 +3,7 @@ import { fieldVisible, fieldLabel, today } from './model.js';
 import { Field } from './ui.jsx';
 
 const omitted = {
-  lot:['lot_no','cutting_date','sort_no','fit','belt_type'],
+  lot:['lot_no','cutting_date','sort_no','fit','belt_type','cutting_master'],
   batch:['batch_no','width_inches','metres'],
   cut:['layers','main_used','balance_used','marker_metres'],
   jobwork:[]
@@ -27,7 +27,7 @@ function MoreFields({ entity,settings,row,patch,sheet,balance }) {
 export function EditDetails({ settings,sheet,update,change,remove,isAdmin }) {
   const fields = (list,entity,row,balance=false)=><MoreFields {...{sheet,entity,settings,row,balance}}
     patch={values=>change(list,row.id,values)}/>;
-  const bale = row=>sheet.rolls.find(r=>r.id===row.roll)?.bale || 'New bale';
+  const bale = row=>row.roll==='MIX'?'MIX':sheet.rolls.find(r=>r.id===row.roll)?.bale || 'New bale';
   return <>
     <details className="sheet-card">
       <summary>Lot details &amp; remarks</summary>

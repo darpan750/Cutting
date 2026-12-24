@@ -1,5 +1,5 @@
 import { Planning } from './planning.jsx';
-import { draftGroups, rateSet, mixLabel } from './production.js';
+import { rateSet, mixLabel } from './production.js';
 import { useEffect, useRef, useState } from 'react';
 import { rpc } from './api.js';
 import { fieldLabel, fieldVisible, number } from './model.js';
@@ -112,6 +112,7 @@ function PrintSheet({ sheet, data, showWidth }) {
   const bale = id => sheet.rolls.find(r => r.id === id)?.bale;
   return <section className="print-only print-sheet">
     <h1>Jeans Cutting Book · {sheet.lot_no || 'Draft'}</h1>
+    <p>Cutting Master · {sheet.cutting_master || '—'} &nbsp; Jobber · {sheet.jobber || '—'}</p>
     {sheet.repeat_lot_no && <p>Repeat Lot No. {sheet.repeat_lot_no}</p>}
     {photoKeys.map((key,i)=>sheet[key] && <img key={key} className="print-design" src={'data:image/jpeg;base64,' + sheet[key]} alt={'Design photo '+(i+1)}/>)}
     <p>{[sheet.cutting_date,sheet.sort_no && 'Sort ' + sheet.sort_no,sheet.colour && 'Fabric '+sheet.colour,sheet.fit,sheet.belt_type && 'Belt '+sheet.belt_type,sheet.lay && 'Lay ' + m(sheet.lay)].filter(Boolean).join(' · ')}</p>
@@ -133,7 +134,8 @@ function PrintSheet({ sheet, data, showWidth }) {
     <h2>Balance Pieces</h2>
     {data.balances.map(b => <p key={b.id}><b>Bale {source(b)}</b> · {sheet.balance_sizes.filter(s => Number(b.counts[s])>0).map(s => s+' × '+b.counts[s]).join(', ')} · {qty(b.total)} {rateSet(b) && '× '+b.rateMetres+' m/pc'} · {m(b.metres)} · {b.details}</p>)}
     <p>{qty(data.balancePieces)} · {m(data.balance)}</p>
-    {draftGroups(sheet,data,[]).groups.map((g,i)=><p key={i}>{g.name || 'Group '+(i+1)} · Sizes {g.sizes.join(', ')} · {m(g.metres)} / {qty(g.pieces)} = {g.avg?.toFixed(3) ?? '—'} m/pc</p>)}
+    {data.plan.groups.map((g,i)=><p key={i}>{g.name || 'Group '+(i+1)} · Sizes {g.sizes.join(', ')} · {m(g.metres)} / {qty(g.pieces)} = {g.avg?.toFixed(3) ?? '—'} m/pc</p>)}
+    <p>Outside cutting {m(data.plan.outside)} · Fabric difference {m(data.remaining)}</p>
     <p>Consumption {m(data.main)} main + {m(data.sample)} sample + {m(data.balance)} balance + {m(data.other)} other = {m(data.consumed)}</p>
     <p>Average {data.pieces ? m(data.inward)+' ÷ '+qty(data.pieces)+' = '+data.average.toFixed(3)+' m/pc' : '—'}</p>
     <h2>Total cutting {qty(data.mainPieces)} regular + {qty(data.balancePieces)} balance = {qty(data.pieces)}</h2>
@@ -200,7 +202,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
   const selectBale = (list,r,i) => <select aria-label={(list === 'rows' ? 'Cutting' : 'Balance') + ' bale ' + (i+1)}
     value={r.roll} onChange={e => change(list,r.id,{ roll:e.target.value,mix:{} })}>
     {sheet.rolls.map((b,index) => <option key={b.id} value={b.id}>{baleLabel(b,index)}</option>)}
-    <option value="MIX" disabled={sheet.rolls.length<2}>MIX</option>
+    <option value="MIX">MIX</option>
   </select>;
   const dirty = sheet !== (stored || baseline);
   useEffect(() => {
@@ -338,6 +340,8 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
           {show('lot','belt_type') && field('belt_type',label('lot','belt_type','Belt Type'),{ options:choices(belts,'Select belt') })}
           </>}
           {show('cut','marker_metres') && <div className="lay-field">{field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,name:'lay',placeholder:sheet.mixedLay?'New rows only':'0.00' })}</div>}
+          {show('lot','cutting_master') && field('cutting_master',label('lot','cutting_master','Cutting Master'),{maxLength:250,placeholder:'Master name'})}
+          {field('jobber','Jobber',{maxLength:250,placeholder:'Jobber name'})}
           {newRolls.length>0 && shrinkages.map(([key,name,unit,min,max]) => !sheet[key+'_varies'] && show('batch',key) && <div className="lay-field" key={key}>
             {field(key,label('batch',key,name+' ('+unit+')'),{ ...decimal,min,max,step:0.01,placeholder:'0.00' })}
           </div>)}
@@ -384,7 +388,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
               <button className="button" type="button" onClick={() => update({ rows:[...sheet.rows,newRow(currentRoll)] })}>＋ Add Row</button>
             </div>
           </div>
-          <p className="balance-hint">Leave Lay (m) blank to use the lot length. For rows using only some sizes, enter Layers or Main (m). Choose MIX to combine bales.</p>
+          <p className="balance-hint">Leave Lay (m) blank to use the lot length. For rows using only some sizes, enter Layers or Main (m). MIX automatically draws from leftover fabric.</p>
           <DataTable label="Regular pieces by size" className="size-grid" headings={['Bale No.',...sheet.sizes,'Total','Lay (m)','Layers','Main (m)','']}>
             <tbody>{sheet.rows.map((r,i) => <tr key={r.id}>
               <td>{selectBale('rows',r,i)}{r.method==='ratio' && <small className="cell-note">Ratio</small>}</td>
@@ -433,7 +437,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
               <td>{qty(data.balancePieces)}</td><td/><td>{m(data.balance)}</td><td colSpan={2}/></tr></tfoot>
           </DataTable>
         </section>
-        <Planning {...{sheet,data,change,update,settings}} prior={editing ? [] : record?.cuts}/>
+        <Planning {...{sheet,data,update}}/>
         {editing && <EditDetails {...{settings,sheet,update,change,remove,isAdmin}}/>}
         <Summary {...{ sheet,data,update }} append={editing ? null : record}/>
       </fieldset>

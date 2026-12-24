@@ -1,4 +1,4 @@
-import { hasMix, readGroups, validatePlan, rateSet } from './production.js';
+import { savedGroups, hasMix, readGroups, validatePlan, rateSet } from './production.js';
 import { roundMetres } from './model.js';
 import { blankSheet, designPayload, includeSizes, measure, newBalance, newRow } from './worksheet.js';
 
@@ -8,7 +8,7 @@ const select = (row,names) => Object.fromEntries(names.map(key=>[key,row[key] ??
 const extra = row => ({extra:row.extra || {}});
 const persistent = row => row.saved ? {id:row.id} : {};
 const common = values => new Set(values).size===1 ? values[0] : undefined;
-const lotKeys = ['cutting_date','sort_no','fit','belt_type','order_no','style_no','item','party','register_no','cutting_master','remarks'];
+const lotKeys = ['cutting_date','sort_no','fit','belt_type','order_no','style_no','item','party','register_no','cutting_master','jobber','remarks'];
 
 export function editSheet(record,settings) {
   const { lot,colours,batches,cuts,jobwork } = record;
@@ -157,5 +157,5 @@ export function editPayload(sheet,record,settings,isAdmin) {
   const missing=(before,after)=>before.filter(r=>!after.some(a=>a.id===r.id)).map(r=>r.id);
   const removed={batch:missing(record.batches,rolls),cut:missing(record.cuts,cuts),jobwork:missing(record.jobwork,jobwork)};
   if (!isAdmin && Object.values(removed).some(ids=>ids.length)) throw Error('Only admins can remove saved entries.');
-  return {lot,details,fabrics,rolls,cuts,jobwork,removed,sizes,groups:sheet.groups,multiplier:Number(sheet.multiplier)};
+  return {lot,details,fabrics,rolls,cuts,jobwork,removed,sizes,groups:savedGroups(data),multiplier:Number(sheet.multiplier)};
 }

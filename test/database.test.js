@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { additionSheet, projectedTotals, measure, addRoll, blankSheet, setParts, sheetPayload } from '../src/worksheet.js';
-import { reconcile } from '../src/model.js';
+import { roundMetres, reconcile } from '../src/model.js';
 
 const admin = '00000000-0000-4000-8000-000000000001';
 const staff = '00000000-0000-4000-8000-000000000002';
@@ -517,11 +517,12 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     }
     await database.exec('reset role');
     await database.exec(await readFile(new URL('../supabase/migrations/202612240001_fabric_planning.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612240002_auto_allocations.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
       const plan=blankSheet(settings2);
-      Object.assign(plan,{lot_no:'PLAN',colour:'LYCRA',lay:'4.34',sizes:['28','32'],balance_sizes:['28']});
+      Object.assign(plan,{lot_no:'PLAN',cutting_master:'Master one',jobber:'Workshop A',colour:'LYCRA',lay:'4.34',sizes:['28','32'],balance_sizes:['28']});
       Object.assign(plan,addRoll(plan));
       const [a,b]=plan.rolls;
       Object.assign(a,{bale:'A',metres:'340'});
@@ -541,10 +542,14 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       const stats=reconcile(created.batches,created.cuts);
       assert.equal(stats.remaining,2.38);
       assert.equal(stats.pieces,491);
-      assert.equal(baleStats(created.cuts,created.batches[0]).main,339.52);
+      assert.equal(baleStats(created.cuts,created.batches[0]).main,roundMetres(338.52+payload.cuts[1].mix[a.id]));
+      assert.equal(created.lot.cutting_master,'Master one');
+      assert.equal(created.lot.jobber,'Workshop A');
+      assert.deepEqual(created.lot.size_groups.map(g=>g.metres),[67.4,338.52]);
       const reopened=editSheet(created,settings2);
-      assert.deepEqual(draftGroups(reopened,measure(reopened),[],settings2).groups.map(g=>g.avg),[70/101,340/390]);
+      assert.deepEqual(draftGroups(reopened,measure(reopened),[],settings2).groups.map(g=>g.avg),[67.4/101,338.52/390]);
       assert.equal(measure(reopened).balance,7.7);
+      reopened.jobber='Workshop B';
       reopened.balances[0].counts['28']=10;
       const revised=editPayload(reopened,created,settings2,false);
       const bad=structuredClone(revised);
@@ -560,7 +565,10 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       const report=async()=> (await database.query("select public.fabric_report('lot',null,null,'PLAN','') as r")).rows[0].r;
       const result=await report();
       assert.equal(result.total,491);
-      assert.equal(result.details[0].size_groups.length,2);
+      assert.equal(result.details[0].jobber,'Workshop B');
+      assert.equal(result.details[0].cutting_master,'Master one');
+      assert.equal(result.details[0].batches[0].metres>0,true);
+      assert.deepEqual(result.details[0].size_groups.map(g=>g.metres),[66.7,338.52]);
       assert.equal(result.details[0].cuts.find(c=>c.balance_rate).balance_used,7);
       await login(viewer);
       assert.equal((await report()).details.length,0);

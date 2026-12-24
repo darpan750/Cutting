@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { addRoll, blankSheet, measure, newRow, productionPayload, setParts } from '../src/worksheet.js';
+import { mixRows, splitMetres, validatePlan } from '../src/production.js';
+import { roundMetres } from '../src/model.js';
+
+const sizes=['26','28','30','32','34','36','38','40'];
+const settings={sizes:sizes.map((label,id)=>({label,id,active:true}))};
+
+test('4621 uses measured fabric for 56 and 195 pieces and separates samples and leftovers',()=>{
+  const sheet=blankSheet(settings);
+  Object.assign(sheet,{lot_no:'4621',lay:'4.34',colour:'LYCRA',balance_sizes:['26','28','30']});
+  for(let i=1;i<=3;i++) Object.assign(sheet,addRoll(sheet));
+  sheet.rolls.forEach((r,i)=>Object.assign(r,{bale:['75447','75446','75442','75451'][i],
+    metres:i===3?'80':'110',sample:i===2?'1.70':''}));
+  Object.assign(sheet,setParts(sheet,sheet.rolls[1].id,2));
+  sheet.rows.push(newRow(sheet.rolls[3].id),newRow('MIX'));
+  const big=sizes.slice(3),small=sizes.slice(0,3);
+  sheet.rows.forEach((r,i)=>{
+    r.layers=[12,7,5,12,2,15,1][i];
+    r.counts=Object.fromEntries((i===5?small:big).map(k=>[k,r.layers]));
+    if(i===5) r.lay='1.99';
+  });
+  Object.assign(sheet.balances[0],{roll:'MIX',counts:{26:4,28:3,30:4},rateMetres:'0.70'});
+  sheet.groups=[{name:'Small',sizes:small,metres:70},{name:'Big',sizes:big,metres:340}];
+  const data=measure(sheet);
+  assert.deepEqual(data.plan.groups.map(g=>[g.pieces,g.metres,g.avg.toFixed(3)]),[[56,67.4,'1.204'],[195,338.52,'1.736']]);
+  assert.deepEqual([data.plan.outside,data.sample,data.remaining,data.plan.ungrouped],[4.08,1.7,2.38,0]);
+  assert.equal(data.average,410/251);
+  const mixes=mixRows(data);
+  assert.deepEqual(mixes.map(({row})=>splitMetres(row)),[8.68,7.7]);
+  assert.ok(mixes.every(({row})=>Object.keys(row.mix).length===4));
+  for(const [i,r] of data.rolls.entries()) {
+    assert.ok(r.remaining>=0);
+    assert.ok(Math.abs(r.remaining-[5.84,5.84,4.14,2.94][i]*2.38/18.76)<0.002);
+  }
+  const payload=productionPayload(sheet,settings,true);
+  assert.deepEqual(payload.groups.map(g=>g.metres),[67.4,338.52]);
+  assert.equal(payload.cuts.filter(c=>c.roll==='MIX').length,2);
+  sheet.balances[0].rateMetres='1';
+  assert.throws(()=>productionPayload(sheet,settings,true),/short by 0.92 m/);
+  assert.ok(measure(sheet).rolls.every(r=>r.remaining===0));
+});
+
+test('MIX reserves prior and dedicated use, handles a single remaining bale and does not reuse fabric',()=>{
+  const sheet=blankSheet(settings);
+  Object.assign(sheet,addRoll(sheet));
+  const [a,b]=sheet.rolls;
+  Object.assign(a,{metres:12,sample:1,other:1,prior:{used:6,waste:1}});
+  Object.assign(b,{metres:6});
+  Object.assign(sheet.rows[0],{main:2,waste_metres:1,counts:{26:1}});
+  Object.assign(sheet.rows[1],{roll:'MIX',main:3,counts:{26:1},mix:{stale:50}});
+  Object.assign(sheet.balances[0],{roll:'MIX',rateMetres:0.5,counts:{28:6}});
+  sheet.balance_sizes=['28'];
+  const data=measure(sheet);
+  validatePlan(sheet,data);
+  assert.deepEqual(mixRows(data).map(v=>v.row.mix),[{[b.id]:3},{[b.id]:3}]);
+  assert.deepEqual(data.rolls.map(r=>r.remaining),[0,0]);
+  sheet.balances[0].counts={28:7};
+  assert.throws(()=>validatePlan(sheet,measure(sheet)),/short by 0.5/);
+});
+
+test('a row spanning groups splits measured metres by pieces and conserves every millimetre',()=>{
+  const sheet=blankSheet(settings);
+  sheet.rolls[0].metres=10;
+  Object.assign(sheet.rows[0],{main:1,counts:{26:1,28:1,30:1}});
+  sheet.groups=[{sizes:['26']},{sizes:['28']}];
+  const {plan}=measure(sheet);
+  assert.deepEqual(plan.groups.map(g=>g.metres),[0.334,0.333]);
+  assert.equal(plan.ungrouped,0.333);
+  assert.equal(roundMetres(plan.groups.reduce((n,g)=>n+g.metres,plan.ungrouped)),1);
+  assert.equal(plan.outside,9);
+});

@@ -103,7 +103,8 @@ The tests run the production calculations and load the migrations into an isolat
 ### Multiple lays and size groups
 
 - Enter a default lay length, then override **Lay (m)** on any cutting row. For a subset of sizes enter Layers or actual Main (m). Quantities are always the pieces entered.
-- For leftover cloth select **MIX** on a cutting or balance row. Enter metres from at least two bales. Their total must equal the row's fabric including waste. Individual bale averages are blank where pieces span bales.
+- For leftover cloth select **MIX** on a cutting or balance row. The app deducts dedicated rows, samples, other use, waste and previous usage before drawing from each bale in proportion to what remains. MIX cutting rows draw first, then MIX balance rows. A shortage must be resolved before saving. Individual bale averages are blank where pieces span bales.
 - Enter **m/pc** to multiply a balance row's total pieces by its fabric rate. Leave it blank to enter total metres manually.
-- Choose **Add group**, select sizes and enter their share of inward fabric. Each size can belong to one group. Group averages use regular plus balance pieces. The lot average still uses all inward fabric and all pieces.
+- Choose **Add group**, select sizes and check the measured main and balance fabric. A shared row divides its metres by actual piece count. The remaining fabric appears separately as samples, other use, waste and net difference. Each size can belong to one group. Group averages use regular plus balance pieces. The lot average still uses all inward fabric and all pieces.
+- Enter **Cutting Master** and **Jobber** on the worksheet. The lot view, PDF and Excel reports include both names.
 - Reports include the lay and MIX breakdown and the group averages in print, PDF and Excel. Partial lot filters omit group averages. Cross-fabric MIX rows are grouped as MIX.

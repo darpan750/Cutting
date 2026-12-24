@@ -59,7 +59,8 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
     ...dimensions,['Lay multiplier','× '+lot.lay_multiplier],
     ['Average',summary.average==null?'—':summary.average.toFixed(3)+' m/pc'],
     ...visibleFacts(settings,'lot',[['register_no','Register no.',lot.register_no],['order_no','Order / soft no.',lot.order_no],
-      ['item','Item',lot.item],['party','Party',lot.party],['cutting_master','Cutting master',lot.cutting_master]]),
+      ['item','Item',lot.item],['party','Party',lot.party],['cutting_master','Cutting Master',lot.cutting_master]]),
+    ['Jobber',lot.jobber],
     ...customFacts(settings,'lot',lot)
   ];
   const metrics = [['Total pieces',number(summary.pieces)],['Regular',number(summary.mainPieces)],['Balance pcs',number(summary.balancePieces)],
@@ -269,14 +270,18 @@ export function BalancePieces({ record,settings,permissions,summary }) {
   </Panel>;
 }
 
-export function GroupTable({record,settings}) {
+export function GroupTable({record,settings,summary}) {
   const groups=groupStats(readGroups(record.lot,settings),quantities(record.cuts,settings));
   if(!groups.length) return null;
-  return <Panel title="Size-group averages" secondary="Allocated fabric divided by regular and balance pieces">
+  return <Panel title="Size-group averages" secondary="Measured cutting metres divided by regular and balance pieces">
     <DataTable label="Size-group averages" headings={['Group','Sizes','Regular','Balance','Total pcs','Allocated m','Avg m/pc']}>
       <tbody>{groups.map((g,i)=><tr key={i}><th>{g.name || 'Group '+(i+1)}</th><td>{g.sizes.join(', ')}</td>
         <td>{number(g.main)}</td><td>{number(g.balance)}</td><td>{number(g.pieces)}</td>
         <td>{number(g.metres)}</td><td><strong>{g.avg?.toFixed(3) ?? '—'}</strong></td></tr>)}</tbody>
     </DataTable>
+    <p className="fabric-note">Outside cutting <b>{metres(summary.inward-summary.main-summary.balance)}</b> ·
+      Sample {metres(record.batches.reduce((n,b)=>n+Number(b.sample_metres),0))} ·
+      Other {metres(record.batches.reduce((n,b)=>n+Number(b.other_metres),0))} ·
+      Waste {metres(summary.waste)} · Fabric difference {metres(summary.remaining)}</p>
   </Panel>;
 }

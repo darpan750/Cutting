@@ -11,3 +11,14 @@
 .planning .over { color:#b32136; }
 .worksheet .size-grid .lay-cell input,.worksheet .balance-matrix.size-grid td:nth-last-child(4) input { min-width:5.5rem; }
 .worksheet .balance-matrix input[readonly] { color:#00746c; font-weight:bold; }
+
+.mix-sources,.allocation-summary { display:flex; flex-wrap:wrap; gap:.5rem; }
+.mix-sources { flex:1 1 18rem; }
+.mix-sources span { background:#f0f5fa; border-radius:6px; padding:.45rem .7rem; overflow-wrap:anywhere; }
+.mix-sources b { padding-left:.4rem; }
+.planning .plan-result { font-weight:600; color:#36516a; min-width:8rem; }
+.plan-result output,.allocation-summary strong { display:block; font-weight:750; color:#006c63; font-size:1.15rem; }
+.allocation-summary { background:#e8f6f3; border-radius:8px; padding:.8rem 1rem; }
+.allocation-summary div { flex:1 1 12rem; color:#30485c; }
+.fabric-note { padding:0 1rem; color:#34526a; }
+@media screen and (min-width:1101px) { .sheet-fields .lay-field:not(:has([name=lay])) { grid-column:span 1; } }

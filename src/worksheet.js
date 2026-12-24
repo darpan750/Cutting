@@ -1,4 +1,4 @@
-import { apportion, readGroups, hasMix, baleCuts, rateSet, isMix, validatePlan } from './production.js';
+import { allocateMix, draftGroups, savedGroups, quantities, apportion, readGroups, hasMix, baleCuts, rateSet, isMix, validatePlan } from './production.js';
 import { averageMetres, reconcile, roundMetres, today } from './model.js';
 import { belts, fabrics, fits, photoKeys, standardFit } from './design-options.js';
 
@@ -15,7 +15,7 @@ export const measurements = [layerWidth,...shrinkages];
 export function blankSheet(settings) {
   const roll = newRoll();
   return {
-    lot_no:'', repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', belt_type:'', lay:'', multiplier:'2',
+    lot_no:'', cutting_master:'',jobber:'',repeat_lot_no:'', cutting_date:today(), sort_no:'', colour:'', fit:'', belt_type:'', lay:'', multiplier:'2',
     shrink_length:'', shrink_width:'', balance_sizes:[],groups:[],
     sizes:settings.sizes.filter(s => s.active).map(s => s.label),
     rolls:[roll], rows:[newRow(roll.id)], balances:[newBalance(roll.id)],
@@ -49,7 +49,7 @@ export function upgradeDraft(sheet) {
   // Preserve the shared width from older drafts on their original rolls only.
   const { width_inches = '', ...draft } = sheet;
   const rolls = draft.rolls.map(roll => ({ width_inches,...roll }));
-  return { groups:[],belt_type:'',...draft,fit:standardFit(draft.fit)||'',rolls,balances,balance_sizes:[...columns] };
+  return { groups:[],cutting_master:'',jobber:'',belt_type:'',...draft,fit:standardFit(draft.fit)||'',rolls,balances,balance_sizes:[...columns] };
 }
 
 export const balanceStarted = item => !!(item.size || item.pieces || item.unassigned || rateSet(item) || item.metres ||
@@ -90,7 +90,6 @@ export function setParts(sheet,id,value) {
 }
 
 export function removeRoll(sheet,id) {
-  if ([...sheet.rows,...sheet.balances].some(r=>isMix(r) && (Number(r.mix?.[id])>0 || sheet.rolls.length<=2))) throw Error('Update the MIX rows before removing this roll.');
   if (sheet.rolls.length === 1) throw new Error('Keep at least one fabric roll.');
   if (sheet.rows.some(r => r.roll === id && (r.saved || rowStarted(r))) ||
       sheet.balances.some(b => b.roll === id && (b.saved || balanceStarted(b))))
@@ -119,6 +118,7 @@ export function measure(sheet) {
     const total=sum(Object.values(counts));
     return { ...row,counts,total,metres:rateSet(row) ? roundMetres(total*Number(row.rateMetres)) : row.metres };
   });
+  allocateMix(sheet.rolls,regular,balanceRows);
   const balances = balanceRows.filter(balanceStarted);
   const mainPieces = sum(regular.map(r => r.total));
   const balancePieces = sum(balances.map(b => b.total));
@@ -144,12 +144,14 @@ export function measure(sheet) {
   const prior=key=>sum(rolls.map(r=>r.prior?.[key]));
   const consumed=roundMetres(main+balance+metres('sample')+metres('other')+prior('used'));
   const waste=roundMetres(sum([...regular,...balances.filter(b=>!b.paired)].map(r=>r.waste_metres)));
-  return { regular, rolls, balances, balanceRows, mainPieces, balancePieces, pieces, inward, consumed,
+  const data={ regular, rolls, balances, balanceRows, mainPieces, balancePieces, pieces, inward, consumed,
     balanceBySize:(sheet.balance_sizes || []).map(label => sum(balances.map(r => count(r,label)))),
     bySize:sheet.sizes.map(label => sum(regular.map(r => count(r,label)))),
     layers:sum(regular.map(r => r.layers)), average:averageMetres(inward,pieces),
     main, balance, sample:metres('sample'), other:metres('other'),
     waste,remaining:roundMetres(inward-consumed-waste-prior('waste')) };
+  data.plan=draftGroups(sheet,data);
+  return data;
 }
 
 function check(value, label, max = 100000000, whole = false) {
@@ -198,7 +200,8 @@ export function additionSheet(record,settings,addingRoll,defaults = {}) {
     return Array.from({ length:Math.max(0,pending) },()=>newRow(roll.id));
   });
   if (!rows.length) rows.push(newRow(rolls[0].id));
-  return { ...sheet, ...defaults, groups:readGroups(lot,settings), lot_no:lot.lot_no, cutting_date:lot.cutting_date,
+  return { ...sheet, ...defaults, groups:readGroups(lot,settings),priorSizes:[...quantities(cuts,settings)],
+    cutting_master:lot.cutting_master || '',jobber:lot.jobber || '', lot_no:lot.lot_no, cutting_date:lot.cutting_date,
     multiplier:String(lot.lay_multiplier || 2), fabric_id:colours.length===1 ? colours[0].id : '',
     rolls, rows, balances:[newBalance(rows[0].roll)] };
 }
@@ -214,7 +217,7 @@ export function projectedTotals(data) {
     waste:roundMetres(prior('waste')) };
 }
 
-export function sheetPayload(sheet, settings, isAdmin, append = false) {
+export function sheetPayload(sheet, settings, isAdmin, append = false, data = measure(sheet)) {
   const lot = sheet.lot_no.trim().toUpperCase();
   if (!lot || !sheet.cutting_date) throw new Error('Enter the cutting number and date.');
   if (!append && !fabrics.includes(sheet.colour)) throw new Error('Choose a fabric for this lot.');
@@ -226,7 +229,6 @@ export function sheetPayload(sheet, settings, isAdmin, append = false) {
   const dimensions = measurementValues(sheet,shrinkages);
   check(sheet.multiplier,'lay multiplier',100,true);
   if (!Number(sheet.multiplier)) throw new Error('The lay multiplier must be at least one.');
-  const data = measure(sheet);
   validatePlan(sheet,data);
   const additions = append ? data.rolls.filter(r=>!r.prior) : data.rolls;
   if (append && additions.length && !sheet.fabric_id) throw new Error('Select a fabric for the new rolls.');
@@ -309,11 +311,13 @@ export function lotSizes(catalogue, ids, totals) {
 
 // Use one transactional writer for new lots, additions and full-sheet edits.
 export function productionPayload(sheet,settings,isAdmin,append=false) {
-  const p=sheetPayload(sheet,settings,isAdmin,append);
+  const data=measure(sheet);
+  const p=sheetPayload(sheet,settings,isAdmin,append,data);
   const rollId=bale=>sheet.rolls.find(r=>r.bale.trim()===bale).id;
-  const details=append ? {} : {
+  const team={cutting_master:(sheet.cutting_master||'').trim(),jobber:(sheet.jobber||'').trim()};
+  const details=append ? team : {
     cutting_date:p.cutting_date,sort_no:p.sort_no,fit:p.fit,belt_type:p.belt_type,fabric_name:p.colour,
-    order_no:'',style_no:'',item:'',party:'',register_no:'',cutting_master:'',remarks:'',extra:{},
+    order_no:'',style_no:'',item:'',party:'',register_no:'',...team,remarks:'',extra:{},
     ...designPayload(sheet,p.lot)
   };
   const rolls=p.rolls.map(r=>({key:rollId(r.bale),colour_id:p.fabric_id || null,
@@ -321,6 +325,6 @@ export function productionPayload(sheet,settings,isAdmin,append=false) {
     shrink_length:p.shrink_length,shrink_width:p.shrink_width,sample_metres:r.sample,other_metres:r.other}));
   const cuts=p.cuts.map(c=>({...c,roll:c.roll || rollId(c.bale),method:'actual',cut_on:p.cutting_date,
     waste_metres:0,extra:{},quantities:c.quantities.map(q=>({...q,ratio:0}))}));
-  return {append,lot:p.lot,details,rolls,cuts,groups:sheet.groups || [],sizes:p.sizes,multiplier:p.multiplier,
+  return {append,lot:p.lot,details,rolls,cuts,groups:savedGroups(data),sizes:p.sizes,multiplier:p.multiplier,
     fabrics:[],jobwork:[],removed:{}};
 }

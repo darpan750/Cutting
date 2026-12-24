@@ -26,6 +26,9 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 13. [`supabase/migrations/202612220003_append_cutting.sql`](supabase/migrations/202612220003_append_cutting.sql)
 14. [`supabase/migrations/202612220004_edit_worksheet.sql`](supabase/migrations/202612220004_edit_worksheet.sql)
 15. [`supabase/migrations/202612240001_fabric_planning.sql`](supabase/migrations/202612240001_fabric_planning.sql)
+16. [`supabase/migrations/202612240002_auto_allocations.sql`](supabase/migrations/202612240002_auto_allocations.sql)
+
+File 16 adds the jobber name and updates the report and worksheet functions. Apply it before publishing automatic allocation. Existing lots are retained.
 
 File 15 adds MIX allocations, balance rates, size groups and the fabric report. Apply before publishing the updated worksheet. Existing entries keep their recorded metres.
 
