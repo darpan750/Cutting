@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { checked, client, rpc, useResource } from './api.js';
 import { CuttingSheet } from './worksheet.jsx';
 import { LotEditor } from './editor.jsx';
-import { BalancePieces, Controls, Cutting, Fabric, LotOverview, customFacts, statusLabel } from './lot-view.jsx';
+import { GroupTable, BalancePieces, Controls, Cutting, Fabric, LotOverview, customFacts, statusLabel } from './lot-view.jsx';
 import { dateLabel, fieldLabel, fieldVisible, money, number, reconcile, timeLabel, visibleFacts } from './model.js';
 import { DataTable, Dialog, Empty, ErrorNotice, Facts, Field, Panel } from './ui.jsx';
 
@@ -189,13 +189,13 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const canWrite = !!lot && !lot.archived && (isAdmin || (role === 'staff' && !closed));
   const permissions = { canWrite,isAdmin,open };
   useEffect(() => { window.scrollTo(0,0); }, [lotNo]);
-  const adding = editor && !editor.change.row && !editor.change.balanceOnly && !editor.change.advanced && ['batch','cut'].includes(editor.change.entity);
-  const editing = editor?.change.entity==='lot' && editor.change.row && !editor.change.operation;
+  const adding = editor && !editor.change.row && !editor.change.advanced && ['batch','cut'].includes(editor.change.entity);
+  const editing = ['lot','cut','batch'].includes(editor?.change.entity) && editor.change.row && !editor.change.operation;
   useEffect(() => { if (adding || editing) window.scrollTo(0,0); },[adding,editing]);
   if (adding || editing) {
     const close = () => { setEditor(null); window.scrollTo(0,0); };
     return <div className={editing?'sheet-view edit-view':'sheet-view addition-view'}><CuttingSheet editing={!!editing} settings={settings} isAdmin={isAdmin}
-      record={editor.record} addingRoll={editor.change.entity==='batch'} closeAddition={close}
+      record={editor.record} balanceOnly={editor.change.balanceOnly} addingRoll={editor.change.entity==='batch'} closeAddition={close}
       stale={!canWrite || lot.revision!==editor.revision} saved={(_,message)=>{close();onSaved(message);}}/></div>;
   }
   const activeEditor = editor?.change.operation === 'purge'
@@ -217,6 +217,7 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <Fabric {...view}/>
     <Cutting {...view}/>
     <BalancePieces {...view}/>
+    <GroupTable {...view}/>
     {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title={fieldLabel(settings,'lot','remarks','Accessories & remarks')}><p className="remarks">{lot.remarks}</p></Panel>}
     {(canWrite || record.jobwork.length > 0) && <Jobwork {...view}/>}
     <div className="signatures print-only"><span>Cutting master</span><span>Supervisor</span><span>Authorized sign</span></div>

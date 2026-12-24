@@ -1,0 +1,13 @@
+.planning .plan-line,.planning .group-sizes { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem; }
+.planning .plan-line { border-top:1px solid #d9e2ec; padding:.85rem 0; }
+.planning .group-sizes { flex:1 1 22rem; gap:.35rem; }
+.planning .group-sizes button { border:1px solid #b3c7d8; border-radius:6px; min-width:40px; padding:.45rem; background:#fff; color:#133450; font:inherit; cursor:pointer; }
+.planning .group-sizes button[aria-pressed=true] { background:#007d74; color:white; border-color:#007d74; }
+.planning .group-sizes button:disabled { opacity:.38; cursor:default; }
+.planning p { margin:.4rem 0; color:#43617c; }
+.planning .plan-line label { display:grid; font-weight:600; max-width:10rem; overflow-wrap:anywhere; gap:.25rem; }
+.planning .plan-line input { width:100%; min-width:0; }
+.planning strong { color:#006c63; }
+.planning .over { color:#b32136; }
+.worksheet .size-grid .lay-cell input,.worksheet .balance-matrix.size-grid td:nth-last-child(4) input { min-width:5.5rem; }
+.worksheet .balance-matrix input[readonly] { color:#00746c; font-weight:bold; }

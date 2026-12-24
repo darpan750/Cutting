@@ -36,6 +36,18 @@ export async function downloadExcel(report, title, context) {
   for (let column = 2; column <= 5; column += 1) sheet.getColumn(column).numFmt = '#,##0';
   sheet.lastRow.font = { bold:true };
   if (report.rows.length) sheet.autoFilter = `A4:E${4 + report.rows.length}`;
+  for (const t of report.tables || []) {
+    const detail=workbook.addWorksheet(t.title,{views:[{state:'frozen',ySplit:3}]});
+    detail.columns=[48,24,26,20,32].map(width=>({width}));
+    detail.addRow([title]);
+    detail.mergeCells('A1:E1');
+    detail.addRow([context]);
+    detail.mergeCells('A2:E2');
+    detail.addRow(t.headers);
+    detail.getRow(3).font={bold:true};
+    for(const row of t.rows) detail.addRow(row).alignment={wrapText:true,vertical:'middle'};
+    detail.autoFilter='A3:E'+(3+t.rows.length);
+  }
   saveBlob(new Blob([await workbook.xlsx.writeBuffer()], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'cutting-production.xlsx');
 }
 
@@ -67,12 +79,13 @@ export async function downloadPdf(report, title, filters) {
     context.fillStyle = color;
     context.fillText(String(text), x, top);
   }
+  let current;
   function start() {
     page += 1;
     context.fillStyle = '#fff';
     context.fillRect(0,0,canvas.width,canvas.height);
     context.font = '700 44px system-ui, sans-serif';
-    const titleLines = wrap(context,title,1480);
+    const titleLines = wrap(context,current.title ? title+' · '+current.title : title,1480);
     titleLines.forEach((line,index) => paint(line,60,92 + index * 54,700,44));
     context.font = '400 25px system-ui, sans-serif';
     const filterLines = wrap(context,filters,1480);
@@ -81,27 +94,34 @@ export async function downloadPdf(report, title, filters) {
     const header = filterTop + filterLines.length * 32 - 8;
     context.fillStyle = '#13243b';
     context.fillRect(52,header,1496,52);
-    headings.forEach((heading,index) => paint(heading,columns[index],header + 35,700,25,'#fff'));
+    current.headers.forEach((heading,index) => paint(heading,columns[index],header + 35,700,25,'#fff'));
     y = header + 52;
   }
   function finish() {
     paint(`Page ${page}`,60,1084,400,22);
     pdf.addImage(canvas.toDataURL('image/png'),'PNG',0,0,297,210,undefined,'FAST');
   }
-  start();
-  const rows = reportRows(report);
-  rows.forEach((row,index) => {
-    const total = index === rows.length - 1;
-    context.font = `${total ? 700 : 400} 25px system-ui, sans-serif`;
-    const lines = wrap(context,row[0],470);
-    const height = Math.max(48,lines.length * 32 + 16);
-    if (y + height > 1040) { finish(); pdf.addPage(); start(); }
-    context.fillStyle = total ? '#d9edec' : index % 2 ? '#eef3f8' : '#fff';
-    context.fillRect(52,y,1496,height);
-    lines.forEach((line,lineIndex) => paint(line,columns[0],y + 32 + lineIndex * 32,total ? 700 : 400));
-    row.slice(1).forEach((value,column) => paint(new Intl.NumberFormat('en-IN').format(value),columns[column + 1],y + 32,total ? 700 : 400));
-    y += height;
-  });
-  finish();
+  for (const table of [{headers:headings,rows:reportRows(report)},...(report.tables || [])]) {
+    current=table;
+    if(page) pdf.addPage();
+    start();
+    table.rows.forEach((row,index)=>{
+      const total=!table.title && index===table.rows.length-1;
+      const weight=total ? 700 : 400;
+      context.font=weight+' 25px system-ui, sans-serif';
+      const lines=row.map((v,i)=>wrap(context,typeof v==='number'?new Intl.NumberFormat('en-IN').format(v):v,(columns[i+1] || 1548)-columns[i]-16));
+      const count=Math.max(...lines.map(col=>col.length));
+      for(let offset=0;offset<count;) {
+        if(y+48>1040) { finish(); pdf.addPage(); start(); }
+        const n=Math.min(count-offset,Math.max(1,Math.floor((1040-y-16)/32)));
+        context.fillStyle=total ? '#d9edec' : index%2 ? '#eef3f8' : '#fff';
+        context.fillRect(52,y,1496,n*32+16);
+        lines.forEach((col,i)=>col.slice(offset,offset+n).forEach((line,j)=>paint(line,columns[i],y+32+j*32,weight)));
+        offset+=n;
+        y+=n*32+16;
+      }
+    });
+    finish();
+  }
   pdf.save('cutting-production.pdf');
 }

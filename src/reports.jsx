@@ -1,3 +1,4 @@
+import { reportTables } from './production.js';
 import { useCallback, useState } from 'react';
 import { rpc, useResource } from './api.js';
 import { downloadExcel, downloadPdf } from './exports.js';
@@ -11,8 +12,9 @@ export function Reports({ signal, lot, settings }) {
   const [applied, setApplied] = useState(filters);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState(null);
-  const load = useCallback(() => rpc('production_report', { ...applied, start_on:applied.start_on || null, end_on:applied.end_on || null }), [applied]);
+  const load = useCallback(() => rpc('fabric_report', { ...applied, start_on:applied.start_on || null, end_on:applied.end_on || null }), [applied]);
   const { data, error, loading, refresh } = useResource(load,JSON.stringify(applied),signal);
+  const tables=reportTables(data?.details || [],settings);
   const mode = modes.find(([id]) => id === applied.group_by)[1];
   const context = [mode, applied.start_on ? `From ${dateLabel(applied.start_on)}` : 'All start dates',
     applied.end_on ? `Through ${dateLabel(applied.end_on)}` : 'No end date',applied.lot_filter && `Lot ${applied.lot_filter.trim().toUpperCase()}`,
@@ -21,7 +23,7 @@ export function Reports({ signal, lot, settings }) {
   async function exportReport(download) {
     setExporting(true);
     setExportError(null);
-    try { await download(data,`${settings.business_name} | Cutting production`,context); }
+    try { await download({...data,tables},`${settings.business_name} | Cutting production`,context); }
     catch (failure) { setExportError(failure); }
     finally { setExporting(false); }
   }
@@ -53,5 +55,10 @@ export function Reports({ signal, lot, settings }) {
         </DataTable>
       </>}
     </Panel>
+    {tables.map(t=><Panel key={t.title} title={t.title}>
+      <DataTable label={t.title} headings={t.headers}>
+        <tbody>{t.rows.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody>
+      </DataTable>
+    </Panel>)}
   </>;
 }

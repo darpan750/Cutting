@@ -1,3 +1,4 @@
+import { baleStats, hasMix, mixLabel, groupStats, readGroups, quantities } from './production.js';
 import { useState } from 'react';
 import { SavedPhoto } from './design.jsx';
 import { fabrics, photoKeys, previousDesign } from './design-options.js';
@@ -156,7 +157,7 @@ export function Fabric({ record, settings, permissions, summary }) {
           <td>{fabricDescription(colours.find(c=>c.id===batch.colour_id)?.name)}</td><td>{batch.p_count??'—'}</td>
           {showWidth && <td>{batch.width_inches==null?'—':number(batch.width_inches)}</td>}
           <td>{number(batch.metres)}</td><td>{number(batch.sample_metres)}</td><td>{number(batch.other_metres)}</td>
-          {usage(reconcile([batch],cuts.filter(c=>c.batch_id===batch.id)))}
+          {usage(baleStats(cuts,batch))}
           {canWrite && <td><Controls entity="batch" row={batch} {...permissions}/></td>}
         </tr>)}</tbody>
         <tfoot><tr><th colSpan={2}>Lot total</th><td>{total('p_count')||'—'}</td>{showWidth && <td/>}<td>{number(summary.inward)}</td>
@@ -175,6 +176,7 @@ function fabricDescription(value) {
 }
 
 function cutLabel(record,cut) {
+  if(hasMix(cut)) return mixLabel(cut,record.batches);
   const batch = record.batches.find(b=>b.id===cut.batch_id);
   return [batch?.batch_no,fabricDescription(record.colours.find(c=>c.id===batch?.colour_id)?.name)].filter(Boolean).join(' · ');
 }
@@ -206,7 +208,7 @@ export function Cutting({ record,settings,permissions,summary }) {
   const label = (key,name)=>fieldLabel(settings,'cut',key,name);
   const layers = fieldVisible(settings,'cut','layers');
   const grid = columns => <DataTable label="Size-wise cutting register" className="numeric size-book"
-    headings={[label('batch_id','Bale / fabric'),...columns.map(s=>s.label),...(layers?[label('layers','Layers')]:[]),label('main_used','Main m'),label('pieces','Pieces'),...(canWrite?['Actions']:[])]}>
+    headings={[label('batch_id','Bale / fabric'),...columns.map(s=>s.label),'Lay (m)',...(layers?[label('layers','Layers')]:[]),label('main_used','Main m'),label('pieces','Pieces'),...(canWrite?['Actions']:[])]}>
     <tbody>{main.map(cut=>{
       const bySize = new Map(cut.quantities.map(q=>[q.size_id,q]));
       return <tr key={cut.id}><th scope="row">{cutLabel(record,cut)}<CutInfo {...{cut,settings}}/>
@@ -216,13 +218,14 @@ export function Cutting({ record,settings,permissions,summary }) {
           return <td key={s.id}>{q?.pieces?number(q.pieces):'—'}
             {cut.method==='ratio' && q?.ratio>0 && <small className="cell-note">Ratio {q.ratio}</small>}</td>;
         })}
+        <td>{cut.marker_metres ?? '—'}</td>
         {layers && <td>{cut.layers ?? '—'}</td>}
         <td>{number(cut.main_used)}</td><td><strong>{number(reconcile([],[cut]).mainPieces)}</strong></td>
         {canWrite && <td><Controls entity="cut" row={cut} {...permissions}/></td>}
       </tr>;
     })}</tbody>
     <tfoot><tr><th>Regular pieces</th>{columns.map(s=><td key={s.id}>{number(totals.get(s.id))}</td>)}
-      {layers && <td>{number(main.reduce((n,c)=>n+Number(c.layers||0),0))}</td>}
+      <td/>{layers && <td>{number(main.reduce((n,c)=>n+Number(c.layers||0),0))}</td>}
       <td>{number(summary.main)}</td><td>{number(summary.mainPieces)}</td>{canWrite && <td/>}</tr></tfoot>
   </DataTable>;
   return <Panel title="Size-wise cutting" actions={canWrite &&
@@ -250,18 +253,30 @@ export function BalancePieces({ record,settings,permissions,summary }) {
   return <Panel title="Balance pieces" actions={canWrite &&
     <button type="button" className="button small secondary" disabled={!record.batches.length} onClick={()=>open({entity:'cut',balanceOnly:true})}><Icon name="add"/>Add balance</button>}>
     {!entries.length ? <Empty>No balance pieces recorded.</Empty> :
-      <DataTable label="Balance piece details" className="balance-book size-book" headings={['Bale / fabric',...columns.map(s=>s.label),'Pieces','Fabric m','Details',...(canWrite?['Actions']:[])]}>
+      <DataTable label="Balance piece details" className="balance-book size-book" headings={['Bale / fabric',...columns.map(s=>s.label),'Pieces','m/pc','Fabric m','Details',...(canWrite?['Actions']:[])]}>
         <tbody>{entries.map(cut=>{
           const quantities = cut.quantities.filter(q=>q.balance_pieces>0);
           return <tr key={cut.id}>
             <th scope="row">{cutLabel(record,cut)}<CutInfo {...{cut,settings}}/><small className="cell-note">{dateLabel(cut.cut_on)}</small></th>
             {columns.map(size=><td key={size.id}>{quantities.find(q=>q.size_id===size.id)?.balance_pieces ?? '—'}</td>)}
             <td>{number(quantities.reduce((n,q)=>n+Number(q.balance_pieces),0))}</td>
-            <td>{number(cut.balance_used)}</td><td className="balance-details">{cut.remarks||'—'}</td>
+            <td>{cut.balance_rate ?? '—'}</td><td>{number(cut.balance_used)}</td><td className="balance-details">{cut.remarks||'—'}</td>
             {canWrite && <td><Controls entity="cut" row={cut} {...permissions}/></td>}
           </tr>;
         })}</tbody>
-        <tfoot><tr><th>Total balance</th>{columns.map(s=><td key={s.id}>{number(totals.get(s.id))}</td>)}<td>{number(summary.balancePieces)}</td><td>{number(summary.balance)}</td><td/>{canWrite && <td/>}</tr></tfoot>
+        <tfoot><tr><th>Total balance</th>{columns.map(s=><td key={s.id}>{number(totals.get(s.id))}</td>)}<td>{number(summary.balancePieces)}</td><td/><td>{number(summary.balance)}</td><td/>{canWrite && <td/>}</tr></tfoot>
       </DataTable>}
+  </Panel>;
+}
+
+export function GroupTable({record,settings}) {
+  const groups=groupStats(readGroups(record.lot,settings),quantities(record.cuts,settings));
+  if(!groups.length) return null;
+  return <Panel title="Size-group averages" secondary="Allocated fabric divided by regular and balance pieces">
+    <DataTable label="Size-group averages" headings={['Group','Sizes','Regular','Balance','Total pcs','Allocated m','Avg m/pc']}>
+      <tbody>{groups.map((g,i)=><tr key={i}><th>{g.name || 'Group '+(i+1)}</th><td>{g.sizes.join(', ')}</td>
+        <td>{number(g.main)}</td><td>{number(g.balance)}</td><td>{number(g.pieces)}</td>
+        <td>{number(g.metres)}</td><td><strong>{g.avg?.toFixed(3) ?? '—'}</strong></td></tr>)}</tbody>
+    </DataTable>
   </Panel>;
 }

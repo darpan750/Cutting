@@ -1,3 +1,4 @@
+import { hasMix, readGroups, validatePlan, rateSet } from './production.js';
 import { roundMetres } from './model.js';
 import { blankSheet, designPayload, includeSizes, measure, newBalance, newRow } from './worksheet.js';
 
@@ -12,6 +13,7 @@ const lotKeys = ['cutting_date','sort_no','fit','belt_type','order_no','style_no
 export function editSheet(record,settings) {
   const { lot,colours,batches,cuts,jobwork } = record;
   const sheet = blankSheet(settings);
+  sheet.groups=readGroups(lot,settings);
   const catalogue = new Map(settings.sizes.map(s=>[s.id,s.label]));
   const main = new Set(), balance = new Set();
   for (const cut of cuts) for (const q of cut.quantities) {
@@ -41,7 +43,7 @@ export function editSheet(record,settings) {
     const counts=values('pieces'), leftovers=values('balance_pieces');
     const hasBalance=Object.keys(leftovers).length || cut.balance_used>0;
     const hasMain=Object.keys(counts).length || cut.main_used>0 || cut.method==='ratio' || !hasBalance;
-    const base = {id:cut.id,saved:true,roll:cut.batch_id,cut_on:cut.cut_on,reference:cut.reference,
+    const base = {id:cut.id,saved:true,roll:hasMix(cut)?'MIX':cut.batch_id,mix:cut.mix || {},cut_on:cut.cut_on,reference:cut.reference,
       roll_metres:cut.roll_metres,waste_metres:cut.waste_metres,extra:cut.extra,remarks:cut.remarks};
     if (hasMain) {
       const autoLayers = cut.method!=='ratio' && cut.layers && sheet.sizes.every(s=>Number(counts[s])===cut.layers);
@@ -49,7 +51,7 @@ export function editSheet(record,settings) {
       rows.push({...base,counts,lay:text(cut.marker_metres),layers:autoLayers?'':text(cut.layers),
         main:autoMain?'':text(cut.main_used),method:cut.method,ratios:values('ratio'),originalLayers:cut.layers});
     }
-    if (hasBalance) balances.push({...base,paired:!!hasMain,marker_metres:cut.marker_metres,layers:cut.layers,counts:leftovers,metres:text(cut.balance_used),details:cut.remarks});
+    if (hasBalance) balances.push({...base,paired:!!hasMain,marker_metres:cut.marker_metres,layers:cut.layers,counts:leftovers,rateMetres:text(cut.balance_rate),metres:text(cut.balance_used),details:cut.remarks});
   }
   const lay = common(rows.map(row=>row.lay));
   sheet.lay=lay ?? '';
@@ -70,6 +72,7 @@ export function editPayload(sheet,record,settings,isAdmin) {
   if (!multi && sheet.colour && sheet.colour!==record.colours[0]?.name) details.fabric_name=sheet.colour;
   const fabrics=multi ? sheet.fabrics.filter(f=>f.name!==record.colours.find(c=>c.id===f.id)?.name).map(({id,name})=>({id,name})) : [];
   const data=measure(sheet);
+  validatePlan(sheet,data);
   const known=new Set([...(record.lot.sheet_size_ids || []),...record.cuts.flatMap(c=>c.quantities.map(q=>q.size_id))]);
   const catalogue=settings.sizes.map(s=>known.has(s.id) ? {...s,active:true} : s);
   const sizes=includeSizes([], [...new Set([...sheet.sizes,...sheet.balance_sizes])],catalogue,isAdmin);
@@ -90,8 +93,8 @@ export function editPayload(sheet,record,settings,isAdmin) {
   });
   const cuts=[];
   function start(row,reference) {
-    if (!rolls.some(r=>r.key===row.roll)) throw Error('Enter a bale before saving cutting quantities.');
-    const line={...persistent(row),roll:row.roll,cut_on:row.cut_on || sheet.cutting_date,reference:row.reference ?? reference,
+    if (row.roll!=='MIX' && !rolls.some(r=>r.key===row.roll)) throw Error('Enter a bale before saving cutting quantities.');
+    const line={...persistent(row),roll:row.roll,mix:row.roll==='MIX'?row.mix:undefined,cut_on:row.cut_on || sheet.cutting_date,reference:row.reference ?? reference,
       roll_metres:optional(row.roll_metres),method:'actual',layers:null,marker_metres:null,main_used:0,balance_used:0,
       waste_metres:Number(row.waste_metres || 0),remarks:row.remarks || '',quantities:[],...extra(row)};
     cuts.push(line);
@@ -138,6 +141,7 @@ export function editPayload(sheet,record,settings,isAdmin) {
       line.layers=optional(row.layers);
     }
     if (line.roll!==row.roll) throw Error('Both parts of this entry must use the same bale.');
+    line.balance_rate=rateSet(row)?Number(row.rateMetres):null;
     line.balance_used=Number(row.metres);
     line.remarks=row.details;
     add(line,row,sheet.balance_sizes,'balance_pieces');
@@ -153,5 +157,5 @@ export function editPayload(sheet,record,settings,isAdmin) {
   const missing=(before,after)=>before.filter(r=>!after.some(a=>a.id===r.id)).map(r=>r.id);
   const removed={batch:missing(record.batches,rolls),cut:missing(record.cuts,cuts),jobwork:missing(record.jobwork,jobwork)};
   if (!isAdmin && Object.values(removed).some(ids=>ids.length)) throw Error('Only admins can remove saved entries.');
-  return {lot,details,fabrics,rolls,cuts,jobwork,removed,sizes,multiplier:Number(sheet.multiplier)};
+  return {lot,details,fabrics,rolls,cuts,jobwork,removed,sizes,groups:sheet.groups,multiplier:Number(sheet.multiplier)};
 }
