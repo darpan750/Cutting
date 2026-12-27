@@ -519,6 +519,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612240001_fabric_planning.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612240002_auto_allocations.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612240003_job_card.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612250001_sheet_order.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
@@ -526,7 +527,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       Object.assign(plan,{lot_no:'PLAN',cutting_master:'Master one',jobber:'Workshop A',colour:'LYCRA',lay:'4.34',sizes:['28','32'],balance_sizes:['28']});
       Object.assign(plan,addRoll(plan));
       const [a,b]=plan.rolls;
-      Object.assign(a,{bale:'A',metres:'340'});
+      Object.assign(a,{bale:'Z',metres:'340'});
       Object.assign(b,{bale:'B',metres:'70',sample:'1.7'});
       Object.assign(plan.rows[0],{counts:{32:390},layers:'39'});
       Object.assign(plan.rows[1],{counts:{28:90},layers:'15',lay:'1.99',roll:'MIX',mix:{[a.id]:1,[b.id]:58.7}});
@@ -541,6 +542,8 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       assert.equal(await record('PLAN'),null);
       await save(payload);
       const created=await record('PLAN');
+      assert.deepEqual(created.batches.map(b=>b.batch_no),['Z','B']);
+      assert.deepEqual(created.cuts.map(c=>c.reference),payload.cuts.map(c=>c.reference));
       const stats=reconcile(created.batches,created.cuts);
       assert.equal(stats.remaining,2.38);
       assert.equal(stats.pieces,491);
@@ -562,6 +565,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       await save(revised,created.lot.revision);
       await assert.rejects(save(revised,created.lot.revision),{code:'40001'});
       const editedPlan=await record('PLAN');
+      assert.deepEqual(editedPlan.batches.map(b=>b.batch_no),['Z','B']);
       const appendPlan=additionSheet(editedPlan,settings2,false);
       assert.equal(appendPlan.remarks,reopened.remarks);
       appendPlan.remarks='Extra roll checked';

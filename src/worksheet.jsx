@@ -1,7 +1,7 @@
 import { moveWorksheetFocus } from './worksheet-keys.js';
 import { Planning } from './planning.jsx';
 import { rateSet, mixLabel } from './production.js';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useId } from 'react';
 import { rpc } from './api.js';
 import { fieldLabel, fieldVisible, number } from './model.js';
 import { DataTable, Dialog, ErrorNotice, FabricDifference, Field, metres as m } from './ui.jsx';
@@ -13,6 +13,47 @@ import { belts, previousDesign, choices, fabrics, fits, photoKeys } from './desi
 import { editDraft, repeatDetails } from './repeat.js';
 import { additionSheet, projectedTotals, addRoll, blankSheet, layerWidth, maxParts, measure, shrinkages, newBalance, newRow, removeRoll, setParts, productionPayload, upgradeDraft } from './worksheet.js';
 
+const masters=['DAULAT MASTER'];
+const jobbers=['FIROZ BHAI','VISHAL BHAI','SHARAD BHAI','NARESH BHAI','SANJAY BHAI','RANJAN BEN','AYODHYA'];
+
+function NameList({label,value='',names,change}) {
+  const id=useId();
+  const [open,show]=useState(false);
+  const [active,highlight]=useState(-1);
+  const options=value && !names.includes(value)?[...names,value]:names;
+  const start=()=>{highlight(options.indexOf(value));show(true)};
+  const pick=name=>{change(name);show(false)};
+  function keydown(e){
+    const {key}=e;
+    if(key==='ArrowDown'||key==='ArrowUp'){
+      e.preventDefault();
+      const i=active<0?(key==='ArrowDown'?0:options.length-1):(active+(key==='ArrowDown'?1:-1)+options.length)%options.length;
+      show(true);highlight(i);
+    }else if(key==='Enter'||key===' '){
+      e.preventDefault();
+      if(!open)start();else pick(options[active<0?0:active]);
+    }else if(key==='Escape'||key==='ArrowRight'||key==='ArrowLeft'||key==='Tab'){
+      if(open && key==='Tab' && active>=0)pick(options[active]);
+      show(false);
+    }else if(key==='Backspace'||key==='Delete'){e.preventDefault();pick('');highlight(-1)}
+    else if(/^[a-z]$/i.test(key)&&!e.ctrlKey&&!e.metaKey){
+      const i=options.findIndex(n=>n.startsWith(key.toUpperCase()));
+      if(i>=0){show(true);highlight(i)}
+    }
+  }
+  return <div className="field crew-list">
+    <label htmlFor={id}>{label}</label>
+    <input id={id} role="combobox" aria-controls={id+'-list'} aria-expanded={open}
+      aria-activedescendant={open&&active>=0?id+'-'+active:undefined} inputMode="none"
+      value={value||''} onChange={()=>{}} placeholder="Select name" autoComplete="off"
+      onFocus={start} onClick={start} onBlur={()=>show(false)} onKeyDown={keydown}/>
+    {open&&<div role="listbox" id={id+'-list'} aria-label={label+' choices'}>
+      {options.map((name,i)=><div role="option" aria-selected={i===active} key={name} id={id+'-'+i}
+        onMouseDown={e=>e.preventDefault()} onClick={()=>pick(name)}>{name}</div>)}
+      <button type="button" tabIndex={-1} onMouseDown={e=>e.preventDefault()} onClick={()=>pick('')}>Clear selection</button>
+    </div>}
+  </div>;
+}
 const decimal = { type:'number', inputMode:'decimal', min:0, step:0.001, max:100000000 };
 const integer = { ...decimal, inputMode:'numeric', step:1 };
 const baleLabel = (roll,i) => roll.bale.trim() || 'Roll ' + (i+1);
@@ -346,8 +387,8 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
           {show('lot','belt_type') && field('belt_type',label('lot','belt_type','Belt Type'),{ options:choices(belts,'Select belt') })}
           </>}
           {show('cut','marker_metres') && <div className="lay-field">{field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,name:'lay',placeholder:sheet.mixedLay?'New rows only':'0.00' })}</div>}
-          {show('lot','cutting_master') && field('cutting_master',label('lot','cutting_master','Cutting Master'),{maxLength:250,placeholder:'Master name'})}
-          {field('jobber','Jobber',{maxLength:250,placeholder:'Jobber name'})}
+          {show('lot','cutting_master') && <NameList label={label('lot','cutting_master','Cutting Master')} names={masters} value={sheet.cutting_master} change={cutting_master=>update({cutting_master})}/>}
+          <NameList label="Jobber" names={jobbers} value={sheet.jobber} change={jobber=>update({jobber})}/>
           {newRolls.length>0 && shrinkages.map(([key,name,unit,min,max]) => !sheet[key+'_varies'] && show('batch',key) && <div className="lay-field" key={key}>
             {field(key,label('batch',key,name+' ('+unit+')'),{ ...decimal,min,max,step:0.01,placeholder:'0.00' })}
           </div>)}
@@ -384,7 +425,8 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
               <td data-label="Difference">{r.metres ? <FabricDifference value={r.remaining}/> : '—'}</td>
               <td><Remove label={'Remove roll ' + (i+1)} click={() => remove('rolls',r.id)} disabled={sheet.rolls.length === 1 || (r.saved && !isAdmin)}/></td>
             </tr>)}</tbody>
-            <tfoot><tr><th colSpan={rollFields.length+1}>Total Fabric</th><td colSpan={2}>{m(data.inward)}</td></tr></tfoot>
+            <tfoot><tr><th colSpan={rollFields.findIndex(([key])=>key==='metres')+1}>Total Fabric</th>
+              <td>{m(data.inward)}</td><td className="roll-tail" colSpan={rollFields.length+1-rollFields.findIndex(([key])=>key==='metres')}/></tr></tfoot>
           </DataTable>
         </section>
         {show('lot','remarks') && <div className="sheet-card cutting-narration">
