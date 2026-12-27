@@ -12,6 +12,14 @@
 .rep-stats div:first-child{background:#14334e;color:white}
 .rep-stats div:last-child,.report-book tfoot th{background:#cceeea;color:#005b55}
 .report-book thead th{background:#e3ebf4}
+.rep-filter:has(> :nth-child(8)){grid-template-columns:repeat(4,minmax(0,1fr))}
+.rep-jobber thead th:nth-child(n+2):nth-child(-n+4){background:#d5efeb;color:#00665e}
+.rep-jobber .rep-group>*{background:#eef4fa;font-weight:700;break-after:avoid}
+.rep-jobber tfoot td{background:#cceeea;color:#005b55;font-weight:700}
+.rep-jobber tr>:nth-last-child(-n+4){text-align:right;font-variant-numeric:tabular-nums}
+.rep-jobber tr>th:first-child{text-align:left}
+@media(max-width:660px){.rep-filter:has(> :nth-child(8)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen{.rep-jobber th[scope=row]{position:sticky;left:0;background:white}.rep-jobber td:nth-child(2),.rep-jobber td:nth-child(3){white-space:nowrap}}
 .report-book a{color:#007269;font-weight:700}
 .report-book summary{cursor:pointer;font-weight:650;padding:10px}
 .rep-link .photo-preview,.rep-link .photo-preview img{width:42px;height:50px;object-fit:contain}
