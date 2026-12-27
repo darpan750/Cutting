@@ -80,7 +80,7 @@ export function editPayload(sheet,record,settings,isAdmin) {
   const bales=new Set();
   const emptyLot=!record.batches.length && sheet.rolls.length===1;
   const rolls=sheet.rolls.filter(r=>!emptyLot || r.bale || r.metres || r.width_inches || r.sample || r.other || r.p!=='1' ||
-    r.supplier || r.barcode || r.fabric || r.received_on || r.roll_count || r.bill_no || r.remarks || r.extra).map(r=>{
+    r.sort_no || r.supplier || r.barcode || r.fabric || r.received_on || r.roll_count || r.bill_no || r.remarks || r.extra).map(r=>{
     if (!r.bale.trim() || !(Number(r.metres)>0 || (r.saved && r.metres==='0'))) throw Error('Enter each bale number and inward metres.');
     if (bales.has(r.bale.trim().toLowerCase())) throw Error('Duplicate bale '+r.bale+'.');
     bales.add(r.bale.trim().toLowerCase());
@@ -89,7 +89,7 @@ export function editPayload(sheet,record,settings,isAdmin) {
       width_inches:optional(r.width_inches),p_count:optional(r.p),sample_metres:Number(r.sample),other_metres:Number(r.other),
       shrink_length:optional(sheet.shrink_length_varies ? r.shrink_length : sheet.shrink_length),
       shrink_width:optional(sheet.shrink_width_varies ? r.shrink_width : sheet.shrink_width),
-      ...select(r,['barcode','supplier','bill_no','fabric','remarks']),received_on:r.received_on || null,roll_count:optional(r.roll_count),...extra(r)};
+      ...select(r,['sort_no','barcode','supplier','bill_no','fabric','remarks']),received_on:r.received_on || null,roll_count:optional(r.roll_count),...extra(r)};
   });
   const cuts=[];
   function start(row,reference) {

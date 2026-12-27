@@ -121,6 +121,7 @@ function ExtraInfo({ title, rows }) {
 
 export function Fabric({ record, settings, permissions, summary }) {
   const { batches,colours,cuts } = record;
+  const showSort = fieldVisible(settings,'lot','sort_no');
   const { canWrite,open } = permissions;
   const [managing,setManaging] = useState(false);
   const column = (key,label) => fieldLabel(settings,'batch',key,label);
@@ -151,10 +152,11 @@ export function Fabric({ record, settings, permissions, summary }) {
       <div className="dialog-footer"><button type="button" className="button primary" onClick={()=>{setManaging(false);open({entity:'colour'});}}>Add fabric</button></div>
     </Dialog>}
     {!batches.length ? <Empty>No fabric rolls recorded.</Empty> :
-      <DataTable label="Fabric difference by bale" className="numeric bale-table" headings={[column('batch_no','Bale no.'),fieldLabel(settings,'colour','name','Fabric'),'Parts',
+      <DataTable label="Fabric difference by bale" className="numeric bale-table" headings={[...(showSort?['Sort No.']:[]),column('batch_no','Bale no.'),fieldLabel(settings,'colour','name','Fabric'),'Parts',
         ...(showWidth?[column('width_inches','Layer width (in)')]:[]),
         column('metres','Inward m'),'Sample m','Other m','Main m','Balance m','Waste m','Used m','Difference','Avg m/pc',...(canWrite?['Actions']:[])]}>
         <tbody>{batches.map(batch=><tr key={batch.id}>
+          {showSort && <td>{batch.sort_no || record.lot.sort_no || '—'}</td>}
           <th scope="row">{batch.batch_no}<ExtraInfo title={'Bale '+batch.batch_no} rows={details(batch)}/></th>
           <td>{fabricDescription(colours.find(c=>c.id===batch.colour_id)?.name)}</td><td>{batch.p_count??'—'}</td>
           {showWidth && <td>{batch.width_inches==null?'—':number(batch.width_inches)}</td>}
@@ -162,7 +164,7 @@ export function Fabric({ record, settings, permissions, summary }) {
           {usage(baleStats(cuts,batch))}
           {canWrite && <td><Controls entity="batch" row={batch} {...permissions}/></td>}
         </tr>)}</tbody>
-        <tfoot><tr><th colSpan={2}>Lot total</th><td>{total('p_count')||'—'}</td>{showWidth && <td/>}<td>{number(summary.inward)}</td>
+        <tfoot><tr><th colSpan={showSort?3:2}>Lot total</th><td>{total('p_count')||'—'}</td>{showWidth && <td/>}<td>{number(summary.inward)}</td>
           <td>{number(total('sample_metres'))}</td><td>{number(total('other_metres'))}</td>{usage(summary,true)}{canWrite && <td/>}</tr></tfoot>
       </DataTable>}
     {batches.map(batch=>{

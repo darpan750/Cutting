@@ -227,6 +227,7 @@ dialog .design-fields .repeat-picker { grid-column:1/-1; }
   .worksheet .roll-grid tfoot :is(td,th) { padding:0; border:0; font-size:.85rem; }
   .worksheet .roll-grid tfoot tr { grid-template-columns:1fr 1fr; }
   .worksheet .roll-grid tbody td:first-child { grid-column:1/-1; color:#006b62; font-weight:700; }
+  .worksheet .roll-grid tbody td[data-label="Sort No."] { grid-column:1/-1; }
   .worksheet .roll-grid tbody td:first-child::before { display:inline; font-size:inherit; }
   .worksheet .roll-grid tbody td:nth-last-child(2) { font-weight:650; line-height:1.6; }
   .worksheet .roll-grid tbody td:nth-last-child(2)::before { line-height:1.2; }

@@ -155,7 +155,7 @@ function Summary({ sheet, data, update, append }) {
   </div>;
 }
 
-function PrintSheet({ sheet, data, showWidth, showNarration }) {
+function PrintSheet({ sheet, data, showWidth, showNarration, showSort }) {
   const source=r=>r.roll==='MIX'?mixLabel(r,sheet.rolls.map(b=>({...b,batch_no:b.bale}))):bale(r.roll);
   const bale = id => sheet.rolls.find(r => r.id === id)?.bale;
   return <section className="print-only print-sheet">
@@ -166,13 +166,13 @@ function PrintSheet({ sheet, data, showWidth, showNarration }) {
     <p>{[sheet.cutting_date,sheet.sort_no && 'Sort ' + sheet.sort_no,sheet.colour && 'Fabric '+sheet.colour,sheet.fit,sheet.belt_type && 'Belt '+sheet.belt_type,sheet.lay && 'Lay ' + m(sheet.lay)].filter(Boolean).join(' · ')}</p>
     <p>{shrinkages.filter(([key])=>sheet[key] !== '' && sheet[key] != null).map(([key,label,unit])=>label+' '+sheet[key]+' '+unit).join(' · ')}</p>
     <h2>Fabric difference by bale</h2>
-    <DataTable label="Print rolls" headings={['Bale No.','Parts',...(showWidth?['Layer width (in)']:[]),'Inward','Main cutting','Sample','Balance cutting','Other','Total used','Difference']}>
-      <tbody>{data.rolls.map((r,i) => <tr key={r.id}><th>{baleLabel(r,i)}</th><td>{r.p}</td>
+    <DataTable label="Print rolls" headings={[...(showSort?['Sort No.']:[]),'Bale No.','Parts',...(showWidth?['Layer width (in)']:[]),'Inward','Main cutting','Sample','Balance cutting','Other','Total used','Difference']}>
+      <tbody>{data.rolls.map((r,i) => <tr key={r.id}>{showSort&&<td>{r.sort_no || sheet.sort_no || '—'}</td>}<th>{baleLabel(r,i)}</th><td>{r.p}</td>
         {showWidth && <td>{r.width_inches || '—'}</td>}
         <td>{r.metres ? m(r.metres) : '—'}</td><td>{m(r.main)}</td><td>{m(r.sample)}</td>
         <td>{m(r.balance)}</td><td>{m(r.other)}</td><td>{m(r.used)}</td>
         <td>{r.metres ? <FabricDifference value={r.remaining}/> : '—'}</td></tr>)}</tbody>
-      <tfoot><tr><th colSpan={showWidth?3:2}>Lot net</th><td>{m(data.inward)}</td><td>{m(data.main)}</td>
+      <tfoot><tr><th colSpan={2+Number(showWidth)+Number(showSort)}>Lot net</th><td>{m(data.inward)}</td><td>{m(data.main)}</td>
         <td>{m(data.sample)}</td><td>{m(data.balance)}</td><td>{m(data.other)}</td>
         <td>{m(data.consumed)}</td><td>{data.rolls.every(r => r.metres) ? m(data.remaining) : '—'}</td></tr></tfoot>
     </DataTable>
@@ -361,13 +361,14 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
   const rollFields = [
     ...(multi ? [['colour_id','Fabric',{},'Fabric']] : []),
     ...shrinkages.filter(([key])=>sheet[key+'_varies'] && show('batch',key)).map(([key,name,unit,min,max])=>[key,name,{...decimal,min,max,step:0.01},name+' (%)']),
+    ...(show('lot','sort_no')?[['sort_no','Roll sort number',{maxLength:250,placeholder:sheet.sort_no || ''},'Sort No.']]:[]),
     ['bale','Bale number',{ required:true,maxLength:120 },label('batch','batch_no','Bale No.')],
     ['metres','Metres',{ ...decimal,min:0.001,required:true },label('batch','metres','Metres')],
     ...(showWidth ? [[widthKey,widthLabel,{ ...decimal,min:widthMin,max:widthMax,step:0.01 },widthLabel]] : []),
     ['p','Parts',{},'P (Parts)'],['sample','Sample used',decimal,'Sample used (m)'],['other','Other',decimal,'Other (m)']
   ];
   return <>
-    {!record && <PrintSheet sheet={sheet} data={data} showWidth={showWidth} showNarration={show('lot','remarks')}/>}
+    {!record && <PrintSheet sheet={sheet} data={data} showWidth={showWidth} showSort={show('lot','sort_no')} showNarration={show('lot','remarks')}/>}
     <form className="worksheet no-print" onKeyDown={moveWorksheetFocus} onSubmit={submit} onInvalidCapture={e=>{
       for(let node=e.target.parentElement;node;node=node.parentElement) if(node.tagName==='DETAILS') node.open=true;
     }}>

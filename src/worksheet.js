@@ -2,7 +2,7 @@ import { allocateMix, draftGroups, savedGroups, quantities, apportion, readGroup
 import { averageMetres, reconcile, roundMetres, today } from './model.js';
 import { belts, fabrics, fits, photoKeys, standardFit } from './design-options.js';
 
-export const newRoll = () => ({ id:crypto.randomUUID(), bale:'', metres:'', width_inches:'', p:'1', sample:'', other:'' });
+export const newRoll = () => ({ id:crypto.randomUUID(), sort_no:'', bale:'', metres:'', width_inches:'', p:'1', sample:'', other:'' });
 export const newRow = roll => ({ id:crypto.randomUUID(), roll, counts:{}, layers:'', main:'' });
 export const newBalance = roll => ({ id:crypto.randomUUID(), roll, counts:{}, metres:'', details:'' });
 export const layerWidth = ['width_inches','Layer width','in',0.01,9999];
@@ -187,7 +187,7 @@ export function additionSheet(record,settings,addingRoll,defaults = {}) {
   const sheet = blankSheet(settings);
   const { lot,batches,cuts,colours } = record;
   const rolls = batches.map(batch => ({
-    id:batch.id, bale:batch.batch_no, metres:batch.metres, p:batch.p_count,
+    id:batch.id, sort_no:batch.sort_no || lot.sort_no || '—', bale:batch.batch_no, metres:batch.metres, p:batch.p_count,
     width_inches:batch.width_inches, sample:batch.sample_metres, other:batch.other_metres,
     prior:reconcile([],baleCuts(cuts,batch.id)),
     fabric:colours.find(c=>c.id===batch.colour_id)?.name
@@ -200,7 +200,7 @@ export function additionSheet(record,settings,addingRoll,defaults = {}) {
     return Array.from({ length:Math.max(0,pending) },()=>newRow(roll.id));
   });
   if (!rows.length) rows.push(newRow(rolls[0].id));
-  return { ...sheet, ...defaults, groups:readGroups(lot,settings),priorSizes:[...quantities(cuts,settings)],
+  return { ...sheet, ...defaults, sort_no:lot.sort_no || '',groups:readGroups(lot,settings),priorSizes:[...quantities(cuts,settings)],
     remarks:lot.remarks || '',washing_program:lot.washing_program || '',cutting_master:lot.cutting_master || '',jobber:lot.jobber || '', lot_no:lot.lot_no, cutting_date:lot.cutting_date,
     multiplier:String(lot.lay_multiplier || 2), fabric_id:colours.length===1 ? colours[0].id : '',
     rolls, rows, balances:[newBalance(rows[0].roll)] };
@@ -313,7 +313,7 @@ export function lotSizes(catalogue, ids, totals) {
 export function productionPayload(sheet,settings,isAdmin,append=false) {
   const data=measure(sheet);
   const p=sheetPayload(sheet,settings,isAdmin,append,data);
-  const rollId=bale=>sheet.rolls.find(r=>r.bale.trim()===bale).id;
+  const byBale=new Map(sheet.rolls.map(r=>[r.bale.trim(),r]));
   const shared={cutting_master:(sheet.cutting_master||'').trim(),jobber:(sheet.jobber||'').trim(),
     remarks:sheet.remarks || '',washing_program:sheet.washing_program || ''};
   const details=append ? shared : {
@@ -321,10 +321,10 @@ export function productionPayload(sheet,settings,isAdmin,append=false) {
     order_no:'',style_no:'',item:'',party:'',register_no:'',...shared,extra:{},
     ...designPayload(sheet,p.lot)
   };
-  const rolls=p.rolls.map(r=>({key:rollId(r.bale),colour_id:p.fabric_id || null,
-    batch_no:r.bale,metres:r.metres,p_count:r.p,width_inches:r.width_inches,
+  const rolls=p.rolls.map(r=>({key:byBale.get(r.bale).id,colour_id:p.fabric_id || null,
+    batch_no:r.bale,sort_no:byBale.get(r.bale).sort_no?.trim() || '',metres:r.metres,p_count:r.p,width_inches:r.width_inches,
     shrink_length:p.shrink_length,shrink_width:p.shrink_width,sample_metres:r.sample,other_metres:r.other}));
-  const cuts=p.cuts.map(c=>({...c,roll:c.roll || rollId(c.bale),method:'actual',cut_on:p.cutting_date,
+  const cuts=p.cuts.map(c=>({...c,roll:c.roll || byBale.get(c.bale).id,method:'actual',cut_on:p.cutting_date,
     waste_metres:0,extra:{},quantities:c.quantities.map(q=>({...q,ratio:0}))}));
   return {append,lot:p.lot,details,rolls,cuts,groups:savedGroups(data),sizes:p.sizes,multiplier:p.multiplier,
     fabrics:[],jobwork:[],removed:{}};

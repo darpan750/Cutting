@@ -521,6 +521,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612240003_job_card.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612250001_sheet_order.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612250002_washing_program.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612270001_roll_sort.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
@@ -528,7 +529,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       Object.assign(plan,{lot_no:'PLAN',cutting_master:'Master one',jobber:'Workshop A',colour:'LYCRA',lay:'4.34',sizes:['28','32'],balance_sizes:['28']});
       Object.assign(plan,addRoll(plan));
       const [a,b]=plan.rolls;
-      Object.assign(a,{bale:'Z',metres:'340'});
+      Object.assign(a,{bale:'Z',metres:'340',sort_no:'007A'});
       Object.assign(b,{bale:'B',metres:'70',sample:'1.7'});
       Object.assign(plan.rows[0],{counts:{32:390},layers:'39'});
       Object.assign(plan.rows[1],{counts:{28:90},layers:'15',lay:'1.99',roll:'MIX',mix:{[a.id]:1,[b.id]:58.7}});
@@ -554,6 +555,8 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       assert.equal(created.lot.jobber,'Workshop A');
       assert.deepEqual(created.lot.size_groups.map(g=>g.metres),[67.4,338.52]);
       const reopened=editSheet(created,settings2);
+      assert.equal(reopened.rolls[0].sort_no,'007A');
+      reopened.rolls[1].sort_no='7113';
       assert.equal(reopened.remarks,plan.remarks);
       assert.equal(reopened.washing_program,payload.details.washing_program);
       reopened.washing_program='Stone wash';
@@ -570,6 +573,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       await assert.rejects(save(revised,created.lot.revision),{code:'40001'});
       const editedPlan=await record('PLAN');
       assert.deepEqual(editedPlan.batches.map(b=>b.batch_no),['Z','B']);
+      assert.deepEqual(editedPlan.batches.map(b=>b.sort_no),['007A','7113']);
       const appendPlan=additionSheet(editedPlan,settings2,false);
       assert.equal(appendPlan.remarks,reopened.remarks);
       assert.equal(appendPlan.washing_program,'Stone wash');
