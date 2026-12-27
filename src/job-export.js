@@ -38,15 +38,20 @@ export async function exportCard(action,lot,card,payment,photoCount){
       return [...out,part];
     });
   }
-  function row(values,widths,shade,repeat){
-    const cells=values.map((v,i)=>lines(v,widths[i]-16));
+  function row(values,widths,shade,repeat,sizeCount=0){
+    const numeric=i=>sizeCount>0 && i>0 && i<=sizeCount+1;
+    const cells=values.map((v,i)=>numeric(i)?[v]:lines(v,widths[i]-16));
     const h=Math.max(...cells.map(c=>c.length))*29+16;
     if(space(h)&&repeat)repeat();
     let x=44;
     cells.forEach((parts,i)=>{
       fill(shade||'white',x,y,widths[i],h);
       ctx.strokeStyle='#b6c7d6';ctx.strokeRect(x,y,widths[i],h);
-      parts.forEach((v,n)=>text(v,x+8,y+30+n*29,widths[i]-16,22,!!shade));
+      if(numeric(i)){
+        ctx.textAlign='center';
+        text(parts[0],x+widths[i]/2,y+30,widths[i]-Math.min(8,widths[i]*0.18),22,!!shade);
+        ctx.textAlign='left';
+      }else parts.forEach((v,n)=>text(v,x+8,y+30+n*29,widths[i]-16,22,!!shade));
       x+=widths[i];
     });
     y+=h;
@@ -65,18 +70,15 @@ export async function exportCard(action,lot,card,payment,photoCount){
   y+=184;
   for(const [selector,title] of [['.job-table','Size-wise cutting'],['.accessories','Stitching Instructions & Accessories']]){
     const [head,...rows]=Array.from(root.querySelector(selector).rows,r=>Array.from(r.cells,c=>c.textContent.trim()));
-    const grid=selector==='.job-table',sizes=head.length-4;
-    for(let i=0;i<Math.max(1,grid?sizes:1);i+=10){
-      const subset=r=>grid?[r[0],...r.slice(1,-3).slice(i,i+10),...r.slice(-3)]:r;
-      const count=Math.min(10,sizes-i);
-      const widths=grid?[172,...Array(count).fill(600/(count||1)),100,150,130]:[225,540,175,212];
-      function header(){
-        heading(title+(i?' (continued)':''));
-        row(subset(head),widths,'#e3ebf3');
-      }
-      header();
-      rows.forEach((r,n)=>row(subset(r),widths,grid&&n===rows.length-1?'#cceee8':null,header));
+    const grid=selector==='.job-table',sizes=grid?head.length-4:0;
+    // Reserve the label and jobwork columns, sharing the rest across every size.
+    const widths=grid?[sizes?176:808,...Array(sizes).fill(632/(sizes||1)),76,144,124]:[225,540,175,212];
+    function header(){
+      heading(title);
+      row(head,widths,'#e3ebf3',null,sizes);
     }
+    header();
+    rows.forEach((r,n)=>row(r,widths,grid&&n===rows.length-1?'#cceee8':null,header,sizes));
   }
   heading('Narration');
   for(const line of lines(card.narration||'—',1140)){space(32);text(line,44,y+25,1152);y+=32;}

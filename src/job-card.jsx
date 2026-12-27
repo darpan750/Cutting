@@ -32,7 +32,8 @@ export function JobCard({record,settings,summary,permissions,onSaved}) {
   const editable=details && canWrite;
   const rows=cuts.filter(c=>c.quantities.some(q=>q.pieces>0));
   const totals=sizeTotals(cuts);
-  const sizes=lotSizes(settings.sizes,lot.sheet_size_ids,totals).filter(s=>totals.get(s.id)>0);
+  const sizes=lotSizes(settings.sizes,lot.sheet_size_ids,totals).filter(s=>totals.get(s.id)>0)
+    .sort((a,b)=>String(a.label).localeCompare(String(b.label),'en',{numeric:true}));
   const sum=(list,size,key)=>list.reduce((n,c)=>n+c.quantities.reduce((p,q)=>
     p+(size==null || size===q.size_id?Number(q[key]||0):0),0),0);
   const shown=(key)=>fieldVisible(settings,'lot',key) && lot[key];
