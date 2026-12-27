@@ -82,6 +82,9 @@ a.eyebrow { text-decoration: none; }
 .empty, .remarks { padding: .95rem; color: var(--muted); }
 .remarks { white-space: pre-wrap; overflow-wrap:anywhere; }
 .cutting-narration textarea { width:100%; min-height:5rem; resize:vertical; }
+.lot-notes { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); }
+.lot-notes > .field.wide { grid-column:auto; min-width:0; }
+.lot-notes > .panel { margin:0; min-width:0; }
 .muted { color: var(--muted); }
 .notice { background: #e0f3ee; border: 1px solid #97c9bf; padding: .72rem; border-radius: .5rem; margin-bottom: .7rem; overflow-wrap: anywhere; }
 .notice.error { background: #fce9ed; border-color: #eeb6c2; color: #781d37; }

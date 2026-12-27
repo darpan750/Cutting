@@ -221,7 +221,10 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <LotOverview {...view} role={role}/>
     {isAdmin && <JobCard key={lotNo} {...view} onSaved={onSaved}/>}
     <Fabric {...view}/>
-    {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title="Narration"><p className="remarks">{lot.remarks}</p></Panel>}
+    {(fieldVisible(settings,'lot','remarks') && lot.remarks || lot.washing_program) && <div className="lot-notes">
+      {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title="Narration"><p className="remarks">{lot.remarks}</p></Panel>}
+      {lot.washing_program && <Panel title="Washing Program"><p className="remarks">{lot.washing_program}</p></Panel>}
+    </div>}
     <Cutting {...view}/>
     <BalancePieces {...view}/>
     <GroupTable {...view}/>

@@ -520,6 +520,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612240002_auto_allocations.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612240003_job_card.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612250001_sheet_order.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612250002_washing_program.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
@@ -536,6 +537,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       const save=(p,rev=null)=>database.query('select public.save_fabric_sheet($1,$2)',[JSON.stringify(p),rev]);
       plan.remarks='Check shade\nKeep bundles separate';
       const payload=productionPayload(plan,settings2,false);
+      payload.details.washing_program='Enzyme wash\nSoft finish';
       const invalid=structuredClone(payload);
       invalid.cuts[1].mix[a.id]=2;
       await assert.rejects(save(invalid),/MIX/);
@@ -553,6 +555,8 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       assert.deepEqual(created.lot.size_groups.map(g=>g.metres),[67.4,338.52]);
       const reopened=editSheet(created,settings2);
       assert.equal(reopened.remarks,plan.remarks);
+      assert.equal(reopened.washing_program,payload.details.washing_program);
+      reopened.washing_program='Stone wash';
       reopened.remarks='Shade checked';
       assert.deepEqual(draftGroups(reopened,measure(reopened),[],settings2).groups.map(g=>g.avg),[(67.4+4.08/491*101)/101,(338.52+4.08/491*390)/390]);
       assert.equal(measure(reopened).balance,7.7);
@@ -568,11 +572,14 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       assert.deepEqual(editedPlan.batches.map(b=>b.batch_no),['Z','B']);
       const appendPlan=additionSheet(editedPlan,settings2,false);
       assert.equal(appendPlan.remarks,reopened.remarks);
+      assert.equal(appendPlan.washing_program,'Stone wash');
+      appendPlan.washing_program='';
       appendPlan.remarks='Extra roll checked';
       appendPlan.rows[0].counts={28:1};
       assert.equal(projectedTotals(measure(appendPlan)).pieces,491);
       await save(productionPayload(appendPlan,settings2,false,true),editedPlan.lot.revision);
       assert.equal((await record('PLAN')).lot.remarks,appendPlan.remarks);
+      assert.equal((await record('PLAN')).lot.washing_program,'');
       const report=async()=> (await database.query("select public.fabric_report('lot',null,null,'PLAN','') as r")).rows[0].r;
       const result=await report();
       assert.equal(result.total,491);

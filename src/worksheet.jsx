@@ -177,6 +177,7 @@ function PrintSheet({ sheet, data, showWidth, showNarration }) {
         <td>{m(data.consumed)}</td><td>{data.rolls.every(r => r.metres) ? m(data.remaining) : '—'}</td></tr></tfoot>
     </DataTable>
     {showNarration && sheet.remarks && <p className="remarks"><strong>Narration</strong><br/>{sheet.remarks}</p>}
+    {sheet.washing_program && <p className="remarks"><strong>Washing Program</strong><br/>{sheet.washing_program}</p>}
     <h2>Size-wise Cutting</h2>
     {data.regular.map(row => <p key={row.id}><b>Bale {source(row)}</b> · {sheet.sizes.map(s =>
       s + ' × ' + (Object.hasOwn(row.counts,s) && row.counts[s] || 0)).join(' / ')} · {qty(row.total)} · Lay {m(row.lay ?? sheet.lay)} × {number(row.layers)} layers · {m(row.main)}</p>)}
@@ -438,9 +439,10 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
               <td>{m(data.inward)}</td><td className="roll-tail" colSpan={rollFields.length+1-rollFields.findIndex(([key])=>key==='metres')}/></tr></tfoot>
           </DataTable>
         </section>
-        {show('lot','remarks') && <div className="sheet-card cutting-narration">
-          {field('remarks','Narration',{type:'textarea',rows:3,maxLength:4000,placeholder:'Add cutting notes for this lot'})}
-        </div>}
+        <div className="sheet-card cutting-narration lot-notes">
+          {show('lot','remarks') && field('remarks','Narration',{type:'textarea',rows:3,maxLength:4000,placeholder:'Add cutting notes for this lot'})}
+          {field('washing_program','Washing Program',{type:'textarea',rows:3,maxLength:4000,placeholder:'Add washing instructions for this lot'})}
+        </div>
         <section className="sheet-card">
           <div className="sheet-line"><h2>Size-wise Cutting</h2>
             <div className="actions">

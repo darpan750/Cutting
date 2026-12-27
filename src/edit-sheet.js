@@ -8,7 +8,7 @@ const select = (row,names) => Object.fromEntries(names.map(key=>[key,row[key] ??
 const extra = row => ({extra:row.extra || {}});
 const persistent = row => row.saved ? {id:row.id} : {};
 const common = values => new Set(values).size===1 ? values[0] : undefined;
-const lotKeys = ['cutting_date','sort_no','fit','belt_type','order_no','style_no','item','party','register_no','cutting_master','jobber','remarks'];
+const lotKeys = ['cutting_date','sort_no','fit','belt_type','order_no','style_no','item','party','register_no','cutting_master','jobber','remarks','washing_program'];
 
 export function editSheet(record,settings) {
   const { lot,colours,batches,cuts,jobwork } = record;
