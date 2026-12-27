@@ -38,7 +38,7 @@ export async function downloadExcel(report, title, context) {
   if (report.rows.length) sheet.autoFilter = `A4:E${4 + report.rows.length}`;
   for (const t of report.tables || []) {
     const detail=workbook.addWorksheet(t.title,{views:[{state:'frozen',ySplit:3}]});
-    detail.columns=[48,24,26,20,32,20,20].slice(0,t.headers.length).map(width=>({width}));
+    detail.columns=t.headers.map((_,i)=>({width:i===0?32:21}));
     const last=detail.getColumn(t.headers.length).letter;
     detail.addRow([title]);
     detail.mergeCells('A1:'+last+'1');
@@ -49,6 +49,7 @@ export async function downloadExcel(report, title, context) {
     for(const row of t.rows) detail.addRow(row).alignment={wrapText:true,vertical:'middle'};
     detail.autoFilter='A3:'+last+(3+t.rows.length);
   }
+  if(report.onlyTables) workbook.removeWorksheet(sheet.id);
   saveBlob(new Blob([await workbook.xlsx.writeBuffer()], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'cutting-production.xlsx');
 }
 
@@ -65,7 +66,7 @@ function wrap(context, text, width) {
   return lines;
 }
 
-export async function downloadPdf(report, title, filters) {
+export async function downloadPdf(report, title, filters, share=false) {
   const { jsPDF } = await import('jspdf');
   const pdf = new jsPDF({ orientation:'landscape', unit:'mm', format:'a4', compress:true });
   const canvas = document.createElement('canvas');
@@ -95,16 +96,21 @@ export async function downloadPdf(report, title, filters) {
     const header = filterTop + filterLines.length * 32 - 8;
     context.fillStyle = '#13243b';
     context.fillRect(52,header,1496,52);
-    current.headers.forEach((heading,index) => paint(heading,columns[index],header + 35,700,25,'#fff'));
+    current.headers.forEach((heading,index) => {
+      context.font='700 25px system-ui, sans-serif';
+      const width=(columns[index+1]||1548)-columns[index]-12;
+      paint(heading,columns[index],header+35,700,Math.min(25,25*width/context.measureText(heading).width),'#fff');
+    });
     y = header + 52;
   }
   function finish() {
     paint(`Page ${page}`,60,1084,400,22);
     pdf.addImage(canvas.toDataURL('image/png'),'PNG',0,0,297,210,undefined,'FAST');
   }
-  for (const table of [{headers:headings,rows:reportRows(report)},...(report.tables || [])]) {
+  for (const table of report.onlyTables?report.tables:[{headers:headings,rows:reportRows(report)},...(report.tables || [])]) {
     current=table;
     columns=table.headers.length===7 ? [60,420,610,855,1005,1160,1360] : [60,550,810,1050,1290];
+    if(report.onlyTables) columns=table.headers.map((_,i)=>60+i*1488/table.headers.length);
     if(page) pdf.addPage();
     start();
     table.rows.forEach((row,index)=>{
@@ -124,6 +130,15 @@ export async function downloadPdf(report, title, filters) {
       }
     });
     finish();
+  }
+  if(share){
+    const file=new File([pdf.output('blob')],'cutting-production.pdf',{type:'application/pdf'});
+    if(navigator.share && navigator.canShare?.({files:[file]})){
+      try {await navigator.share({title,files:[file]});return;}
+      catch(e){if(e.name==='AbortError')return;}
+    }
+    pdf.save(file.name);
+    return 'Direct sharing unavailable. Attach the downloaded PDF in WhatsApp or email.';
   }
   pdf.save('cutting-production.pdf');
 }

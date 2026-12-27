@@ -163,7 +163,7 @@ function Workspace({ session, signOut }) {
     content = <Register key={view} {...{ signal,canWrite,settings,view }} isAdmin={role === 'admin'} />;
   }
   else if (page === 'lots' && parameter) content = <LotPage key={parameter} lotNo={parameter} {...{ signal,role,settings }} onSaved={saved} />;
-  if (page === 'reports') content = <Reports key={parameter} {...{ signal,settings }} lot={parameter} />;
+  if (page === 'reports') content = <Reports key={role+':'+parameter} {...{ signal,settings }} lot={parameter} admin={role==='admin'} />;
   if (page === 'settings' && role === 'admin') content = <Settings {...{ signal,settings }} userId={session.user.id} onSaved={saved} />;
   if (page === 'new' && canWrite) content = <CuttingSheet settings={settings} isAdmin={role === 'admin'} userId={session.user.id} saved={savedLot}/>;
   if (page === 'new-lot' && canWrite) content = <>

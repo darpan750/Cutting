@@ -1,64 +1,177 @@
-import { reportTables } from './production.js';
-import { useCallback, useState } from 'react';
-import { rpc, useResource } from './api.js';
-import { downloadExcel, downloadPdf } from './exports.js';
-import { dateLabel, number } from './model.js';
-import { DataTable, Empty, ErrorNotice, Field, Panel } from './ui.jsx';
+import {useState,useCallback,useEffect} from 'react';
+import {rpc,useResource} from './api.js';
+import {Reports as Detailed} from './detailed-reports.jsx';
+import {SavedPhoto} from './design.jsx';
+import {photoKeys} from './design-options.js';
+import {baleStats} from './production.js';
+import {sizeTotals,reconcile,number,dateLabel,fieldVisible} from './model.js';
+import {Field,DataTable,Panel,ErrorNotice,Empty} from './ui.jsx';
+import {downloadExcel,downloadPdf} from './exports.js';
+import './reports.css';
 
-const modes = [['lot','By lot'],['date','By cutting date'],['colour','By fabric'],['size','By size'],['total','Total production']];
+const tabs=['Lot-wise','Fabric','Size-wise','Jobber','Cutting Master','Payment','Designs','Monthly'];
+const titles=['Lot-wise cutting','Fabric by bale','Size-wise cutting','Jobber summary','Cutting master summary','Jobwork payments','Design catalogue','Monthly production'];
+const sum=(a,key)=>a.reduce((s,r)=>s+Number(r[key]||0),0);
+const cash=x=>'₹'+(x/100).toLocaleString('en-IN',{maximumFractionDigits:2});
+const url=r=>'#/lots/'+encodeURIComponent(r.lot_no)+'/record';
+const label=(r,key)=>r[key]||'—';
+const blank={lot:'',from:'',to:'',worker:'',status:''};
+const options=(all,list)=>[['',all],...list.map(k=>[k,k])];
 
-export function Reports({ signal, lot, settings }) {
-  const [filters, setFilters] = useState({ group_by:'lot', start_on:'', end_on:'', lot_filter:lot || '', colour_filter:'' });
-  const [applied, setApplied] = useState(filters);
-  const [exporting, setExporting] = useState(false);
-  const [exportError, setExportError] = useState(null);
-  const load = useCallback(() => rpc('fabric_report', { ...applied, start_on:applied.start_on || null, end_on:applied.end_on || null }), [applied]);
-  const { data, error, loading, refresh } = useResource(load,JSON.stringify(applied),signal);
-  const tables=reportTables(data?.details || [],settings);
-  const mode = modes.find(([id]) => id === applied.group_by)[1];
-  const context = [mode, applied.start_on ? `From ${dateLabel(applied.start_on)}` : 'All start dates',
-    applied.end_on ? `Through ${dateLabel(applied.end_on)}` : 'No end date',applied.lot_filter && `Lot ${applied.lot_filter.trim().toUpperCase()}`,
-    applied.colour_filter && `Fabric ${applied.colour_filter.trim()}`].filter(Boolean).join(' · ');
-
-  async function exportReport(download) {
-    setExporting(true);
-    setExportError(null);
-    try { await download({...data,tables},`${settings.business_name} | Cutting production`,context); }
-    catch (failure) { setExportError(failure); }
-    finally { setExporting(false); }
+async function readLots(){
+  const search=page_number=>rpc('lot_search',{term:'',start_on:null,end_on:null,style:'',colour:'',state:'',page_number});
+  const [first,report]=await Promise.all([search(0),rpc('fabric_report',{group_by:'lot',start_on:null,end_on:null,lot_filter:'',colour_filter:''})]);
+  const rows=[...first.rows];
+  for(let i=1;i*25<first.count;i++)rows.push(...(await search(i)).rows);
+  const details=new Map(report.details.map(d=>[d.lot_no,d]));
+  const mixed=rows.filter(r=>r.fabrics?.includes(',')&&details.has(r.lot_no));
+  for(let i=0;i<mixed.length;i+=5){
+    await Promise.all(mixed.slice(i,i+5).map(async r=>{
+      const record=await rpc('lot_record',{lot:r.lot_no});
+      if(record?.lot) details.get(r.lot_no).batches=record.batches.map(b=>({
+        ...b,name:record.colours.find(c=>c.id===b.colour_id)?.name
+      }));
+    }));
   }
+  return rows.filter(r=>details.has(r.lot_no)).map(r=>{
+    const {cuts,batches}=details.get(r.lot_no);
+    return {...r,cuts,batches,counts:sizeTotals(cuts),...reconcile(batches,cuts)};
+  });
+}
 
-  return <>
-    <div className="page-heading"><div><p className="eyebrow">GARMENT PRODUCTION</p><h1>Production reports</h1><p>Based on cutting entry dates and saved size quantities.</p></div></div>
-    <Panel title="Report filters" className="no-print"><form className="filters" onSubmit={event => { event.preventDefault(); setApplied({ ...filters }); }}>
-      <div className="form-grid">{[
-        ['group_by','Group by',{ options:modes }],['start_on','Cut date from',{ type:'date', max:filters.end_on || undefined }],
-        ['end_on','Cut date to',{ type:'date', min:filters.start_on || undefined }],['lot_filter','Lot number (exact)',{ maxLength:60 }],
-        ['colour_filter','Fabric (exact)',{ maxLength:100 }],
-      ].map(([key,label,props]) => <Field key={key} label={label} {...props} value={filters[key]} change={value => setFilters(current => ({ ...current,[key]:value }))} />)}</div>
-      <button className="button primary">Run report</button>
-    </form></Panel>
-    <Panel title={mode} secondary={context} actions={<>
-      <button className="button small" disabled={!data || loading || !!error || exporting} onClick={() => exportReport(downloadPdf)}>Download PDF</button>
-      <button className="button small" disabled={!data || loading || !!error || exporting} onClick={() => exportReport(downloadExcel)}>Download Excel</button>
-      <button className="button small" disabled={!data || loading || !!error} onClick={() => window.print()}>Print</button>
-    </>}>
-      <ErrorNotice error={error} retry={refresh} /><ErrorNotice error={exportError} />
-      {!data && loading && <Empty>Loading report…</Empty>}
-      {data && <>
-        <div className="print-only"><strong>{settings.business_name}</strong></div>
-        {!data.rows.length && <Empty>No pieces match these filters.</Empty>}
-        <DataTable label="Production report" headings={['Group','Cutting entries','Main pieces','Balance pieces','Total pieces']} className="numeric">
-          <tbody>{data.rows.map(row => <tr key={row.label}><th scope="row">{applied.group_by === 'date' ? dateLabel(row.label) : row.label}</th>
-            <td>{number(row.entries)}</td><td>{number(row.main)}</td><td>{number(row.balance)}</td><td>{number(row.total)}</td></tr>)}</tbody>
-          <tfoot><tr><th scope="row">Grand total</th><td>{number(data.entries)}</td><td>{number(data.main)}</td><td>{number(data.balance)}</td><td>{number(data.total)}</td></tr></tfoot>
-        </DataTable>
-      </>}
-    </Panel>
-    {tables.map(t=><Panel key={t.title} title={t.title}>
-      <DataTable label={t.title} headings={t.headers}>
-        <tbody>{t.rows.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody>
-      </DataTable>
-    </Panel>)}
-  </>;
+function build(index,a,settings,admin){
+  const total=['mainPieces','balancePieces','pieces'].map(k=>sum(a,k));
+  const pieces=r=>[r.mainPieces,r.balancePieces,r.pieces];
+  const head=['Regular','Balance','Total pcs'];
+  const result=(headers,rows,foot)=>({title:titles[index],headers,rows,foot});
+  const master=r=>fieldVisible(settings,'lot','cutting_master')?label(r,'cutting_master'):'—';
+  const fit=r=>fieldVisible(settings,'lot','fit')?label(r,'fit'):'—';
+  const sort=r=>fieldVisible(settings,'lot','sort_no')?label(r,'sort_no'):'—';
+  if(index===0)return result(['Lot no.','Date','Sort / Fit','Jobber',...head,'Status'],
+    a.map(r=>[r.lot_no,dateLabel(r.cutting_date),sort(r)+' / '+fit(r),label(r,'jobber'),...pieces(r),r.status==='complete'?'Closed':'Open']),
+    ['Total','','','',...total,'']);
+  if(index===1){
+    const rolls=a.flatMap(r=>r.batches.map(b=>{
+      const x=baleStats(r.cuts,b);
+      return [r.lot_no,b.batch_no,b.name||r.fabrics||'—',+x.used.toFixed(3),+x.waste.toFixed(3),+x.remaining.toFixed(3)];
+    }));
+    return result(['Lot','Bale no.','Fabric','Used m','Waste m','Difference m'],rolls,['Total','','',...[3,4,5].map(i=>+sum(rolls,i).toFixed(3))]);
+  }
+  if(index===2){
+    const sizes=settings.sizes.filter(s=>a.some(r=>r.counts.get(s.id)>0)).sort((x,y)=>String(x.label).localeCompare(String(y.label),'en',{numeric:true}));
+    const rows=a.map(r=>[r.lot_no,...sizes.map(s=>r.counts.get(s.id)||0),...pieces(r)]);
+    return result(['Lot',...sizes.map(s=>s.label),...head],rows,['Total',...sizes.map((_,i)=>sum(rows,i+1)),...total]);
+  }
+  if(index===5&&admin)return result(['Lot','Jobber','Total pcs','Rate / pc','Amount','Payment'],
+    a.map(r=>[r.lot_no,label(r,'worker'),r.pieces,r.rate==null?'—':cash(r.rate),r.amount==null?'—':cash(r.amount),r.payment||'No card']),
+    ['Total','',total[2],'',cash(sum(a,'amount')),'']);
+  if(index===6)return result(['Lot','Sort no.','Fit','Belt','Repeat of','Total pcs'],a.map(r=>[r.lot_no,sort(r),fit(r),fieldVisible(settings,'lot','belt_type')?label(r,'belt_type'):'—',label(r,'repeat_lot_no'),r.pieces]),['Total','','','','',total[2]]);
+  const groups=new Map();
+  for(const r of a){
+    const key=index===3?label(r,'worker'):index===4?master(r):r.cutting_date.slice(0,7);
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(r);
+  }
+  const pending=index===3&&admin;
+  const extra=g=>pending?[cash(sum(g,'pending'))]:[];
+  return result([index===3?'Jobber':index===4?'Master':'Month','Lots',...head,...(pending?['Pending']:[])],
+    [...groups].map(([k,g])=>[k,g.map(r=>r.lot_no).join(', '),...head.map((_,i)=>g.reduce((v,r)=>v+pieces(r)[i],0)),...extra(g)]),
+    ['Total',a.length,...total,...extra(a)]);
+}
+
+function Photos({lot,both=false}){
+  const ids=photoKeys.map((key,i)=>lot[key+'_id']?i:null).filter(i=>i!==null);
+  return ids.slice(0,both?2:1).map(i=><SavedPhoto key={i} lot={lot} index={i}/>);
+}
+
+export function Reports({signal,settings,lot,admin}){
+  const [index,tab]=useState(0),[filters,set]=useState({...blank,lot:lot||''}),[down,reverse]=useState(false);
+  const [busy,work]=useState(false),[issue,fail]=useState(null),[notice,note]=useState('');
+  const [page,turn]=useState(0),[expanded,expand]=useState(false),[printing,print]=useState(false);
+  useEffect(()=>{
+    const start=()=>print(true),end=()=>print(false);
+    window.addEventListener('beforeprint',start);window.addEventListener('afterprint',end);
+    return ()=>{window.removeEventListener('beforeprint',start);window.removeEventListener('afterprint',end)};
+  },[]);
+  const source=useResource(readLots,'register',signal);
+  const financial=admin&&(index===3||index===5);
+  const load=useCallback(async()=>{
+    const rows=source.data||[];
+    if(!financial)return [];
+    const result=[];
+    for(let i=0;i<rows.length;i+=6){
+      const batch=await Promise.all(rows.slice(i,i+6).map(r=>rpc('get_job_card',{lot:r.lot_no})));
+      result.push(...batch);
+    }
+    return result;
+  },[source.data,financial]);
+  const cards=useResource(load,financial?'private':'public',signal);
+  const waiting=source.loading||financial&&cards.loading;
+  const error=source.error||(financial&&cards.error);
+  const all=(source.data||[]).map((r,i)=>{
+    const entry=financial?cards.data?.[i]:null;
+    const c=entry?.job_card;
+    const rate=c?.rate?Math.round(Number(c.rate)*100):null;
+    const amount=rate==null?null:rate*r.pieces;
+    return {...r,worker:c?.worker||r.jobber,rate,amount,payment:entry?.job_payment,pending:entry?.job_payment==='Pending'?amount:0};
+  });
+  const {from,to,worker,status}=filters;
+  const invalid=from&&to&&from>to;
+  const a=all.filter(r=>r.lot_no.toLowerCase().includes(filters.lot.trim().toLowerCase())&&(!from||r.cutting_date>=from)&&(!to||r.cutting_date<=to)&&(!worker||r.worker===worker)&&(!status||r.status===status));
+  if(down)a.reverse();
+  const t=build(index,a,settings,admin);
+  const count=sum(a,'pieces'),paid=sum(a,'amount')-sum(a,'pending');
+  const stats=index===5?[['Lots',a.length],['Pieces',number(count)],['Total amount',cash(sum(a,'amount'))],['Paid',cash(paid)],['Pending',cash(sum(a,'pending'))]]:
+    [['Total lots',a.length],['Regular pcs',number(sum(a,'mainPieces'))],['Balance pcs',number(sum(a,'balancePieces'))],['Total cutting',number(count)+' pcs'],['Average',count?(sum(a,'inward')/count).toFixed(3)+' m/pc':'—']];
+  const missing=financial?a.filter(r=>r.amount==null).length:0;
+  const context=[from&&'From '+from,to&&'To '+to,worker,status,filters.lot&&'Lot search '+filters.lot,missing&&missing+' lots without rate excluded from amounts'].filter(Boolean).join(' · ')||'All cutting lots';
+  const links=new Map(a.map(r=>[r.lot_no,r]));
+  const current=Math.min(page,Math.max(0,Math.ceil(t.rows.length/25)-1));
+  const visible=printing?t.rows:t.rows.slice(current*25,current*25+25);
+  const reset=()=>{turn(0);note('');fail(null)};
+  async function output(kind){
+    work(true);fail(null);note('');
+    try{
+      const tables=[];
+      for(let i=1;i<t.headers.length;i+=8){
+        const pick=row=>[row[0],...row.slice(i,i+8)];
+        tables.push({title:t.title+(i>1?' continued '+i:''),headers:pick(t.headers),rows:[...t.rows,t.foot].map(pick)});
+      }
+      const fn=kind==='Excel'?downloadExcel:downloadPdf;
+      note(await fn({rows:[],tables,onlyTables:true},settings.business_name,context,kind==='Share PDF')||'');
+    }catch(e){fail(e)}finally{work(false)}
+  }
+  function cell(row,v,j){
+    if(j===0&&links.has(v)&&![3,4,7].includes(index)){
+      const r=links.get(v);
+      return <div className="rep-link">{index===0&&<Photos lot={r}/>}<a href={url(r)}>{v}</a></div>;
+    }
+    if(j===1&&[3,4,7].includes(index))return <div className="rep-link">{v.split(', ').map(id=><a key={id} href={'#/lots/'+encodeURIComponent(id)+'/record'}>{id}</a>)}</div>;
+    if(['Paid','Pending','Open','Closed'].includes(v))return <span className={'rep-status '+v}>{v}</span>;
+    return typeof v==='number'?v.toLocaleString('en-IN'):v;
+  }
+  return <div className="report-book">
+    <div className="page-heading"><h1>Reports</h1><div className="actions no-print">
+      <button className="button" onClick={()=>window.print()}>Print</button>
+      {['Excel','PDF','Share PDF'].map(k=><button className={'button '+(k==='PDF'?'primary':'')} key={k} disabled={busy||!a.length||waiting||!!error} onClick={()=>output(k)}>{k==='Share PDF'?k:'Download '+k}</button>)}
+    </div></div>
+    <section className="panel no-print">
+      <div className="rep-tabs">{tabs.map((name,i)=>(i!==5||admin)&&<button key={name} aria-pressed={index===i} onClick={()=>{reset();tab(i);set({...filters,worker:''})}}>{name}</button>)}</div>
+      <div className="rep-filter">{[['lot','Lot number',{placeholder:'Search lot no.'}],['from','From',{type:'date'}],['to','To',{type:'date'}],['worker','Jobber',{options:options('All jobbers',[...new Set(all.map(r=>r.worker).filter(Boolean))].sort())}],['status','Lot status',{options:[['','All lots'],['open','Open'],['complete','Closed']]}]].map(([k,name,props])=><Field key={k} label={name} value={filters[k]} change={v=>{reset();set({...filters,[k]:v})}} {...props}/>)}
+        <button className="button" onClick={()=>{reset();set(blank);reverse(false)}}>Reset</button>
+      </div>
+    </section>
+    <ErrorNotice error={error||issue} retry={error?()=>{source.refresh();cards.refresh()}:undefined}/>
+    {notice&&<p role="status">{notice}</p>}
+    {invalid?<Empty>End date must be on or after start date.</Empty>:waiting?<Empty>Loading reports…</Empty>:error?null:!a.length?<Empty>No cutting lots match these filters.</Empty>:<>
+    <div className="rep-stats panel">{stats.map(([name,v])=><div key={name}>{name}<strong>{v}</strong></div>)}</div>
+    <Panel title={t.title} secondary={context} actions={<button className="button small" onClick={()=>{reverse(!down);turn(0)}}>Lot no. {down?'↓':'↑'}</button>}>
+      {missing>0&&<p className="remarks">{missing} lots without a job card or rate excluded from amounts.</p>}
+      {index===6?<div className="rep-designs">{visible.map(row=><div key={row[0]}><div className="rep-link"><Photos lot={links.get(row[0])} both/></div><a href={url(links.get(row[0]))}>{row[0]} / {row[1]}</a><div>{row[2]} · {row[3]}</div>{row[4]!=='—'&&<div>Repeat of {row[4]}</div>}{row[5]} pcs</div>)}</div>:
+      <DataTable headings={t.headers} label={t.title}><tbody>{visible.map((row,i)=><tr key={i}>{row.map((v,j)=><td key={j}>{cell(row,v,j)}</td>)}</tr>)}</tbody>
+      <tfoot><tr>{t.foot.map((v,i)=><th key={i}>{v}</th>)}</tr></tfoot></DataTable>}
+      {t.rows.length>25&&<div className="pagination no-print"><button className="button" disabled={!current} onClick={()=>turn(current-1)}>Previous</button>{current+1} / {Math.ceil(t.rows.length/25)}<button className="button" disabled={(current+1)*25>=t.rows.length} onClick={()=>turn(current+1)}>Next</button></div>}
+    </Panel></>}
+    <details className="no-print" onToggle={e=>expand(e.currentTarget.open)}><summary>Detailed reports by cutting date and fabric</summary>{expanded&&<Detailed {...{signal,lot,settings}}/>}</details>
+  </div>;
 }

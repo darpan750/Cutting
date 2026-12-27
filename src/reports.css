@@ -1,0 +1,26 @@
+.report-book{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.report-book .panel,.report-book .page-heading{margin:0}
+.report-book .actions,.rep-tabs,.rep-link{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.rep-tabs{gap:0;border-bottom:1px solid var(--line)}
+.rep-tabs button{flex:auto;padding:14px 10px;color:#425974;background:white;border:0;border-bottom:3px solid transparent;font-weight:650}
+.rep-tabs button:hover,.rep-tabs button[aria-pressed=true]{color:#00746d;background:#edf9f7;border-color:#00877d}
+.rep-filter{display:grid;grid-template-columns:1.25fr repeat(4,1fr) auto;gap:10px;align-items:end;padding:14px}
+.rep-filter :is(label,input,select){min-width:0;width:100%}
+.rep-stats{display:grid;grid-template-columns:repeat(5,1fr)}
+.rep-stats div{padding:14px;border-right:1px solid #dae5f0;font-weight:550}
+.rep-stats strong{display:block;font-size:1.4rem;margin-top:4px;overflow-wrap:anywhere}
+.rep-stats div:first-child{background:#14334e;color:white}
+.rep-stats div:last-child,.report-book tfoot th{background:#cceeea;color:#005b55}
+.report-book thead th{background:#e3ebf4}
+.report-book a{color:#007269;font-weight:700}
+.report-book summary{cursor:pointer;font-weight:650;padding:10px}
+.rep-link .photo-preview,.rep-link .photo-preview img{width:42px;height:50px;object-fit:contain}
+.rep-designs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;padding:14px}
+.rep-designs>div{border:1px solid var(--line);border-radius:9px;padding:12px}
+.rep-designs .photo-preview,.rep-designs .photo-preview img{width:104px;height:140px;object-fit:contain}
+.rep-status{border-radius:20px;padding:4px 10px;background:#dcf4ec;color:#006855;font-weight:600}
+.rep-status.Open,.rep-status.Pending{background:#fff0d7;color:#905411}
+@media screen{.rep-print{display:none}}
+@media(max-width:980px){.rep-filter{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:660px){.rep-filter,.rep-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.rep-stats div:first-child{grid-column:1/-1}.rep-tabs button{flex:1 1 25%}.rep-stats strong{font-size:1.1rem}}
+@media print{.report-book table{font-size:8pt}.report-book td,.report-book th{white-space:normal;overflow-wrap:anywhere;padding:3px}.rep-stats div:first-child{color:black}}
