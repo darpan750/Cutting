@@ -16,11 +16,17 @@ import { additionSheet, projectedTotals, addRoll, blankSheet, layerWidth, maxPar
 const masters=['DAULAT MASTER'];
 const jobbers=['FIROZ BHAI','VISHAL BHAI','SHARAD BHAI','NARESH BHAI','SANJAY BHAI','RANJAN BEN','AYODHYA'];
 
-function NameList({label,value='',names,change}) {
+function WorksheetList({label,value='',names,options:items,change,required=false}) {
   const id=useId();
   const [open,show]=useState(false);
   const [active,highlight]=useState(-1);
-  const options=value && !names.includes(value)?[...names,value]:names;
+  const entries=items || choices(names,'Select name',value);
+  const options=entries.slice(1).map(([key])=>key);
+  const display=key=>entries.find(([k])=>k===key)?.[1] || key;
+  const list=useRef(null);
+  useEffect(()=>{
+    if(open && active>=0)list.current?.children[active]?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },[active,open]);
   const start=()=>{highlight(options.indexOf(value));show(true)};
   const pick=name=>{change(name);show(false)};
   function keydown(e){
@@ -31,25 +37,25 @@ function NameList({label,value='',names,change}) {
       show(true);highlight(i);
     }else if(key==='Enter'||key===' '){
       e.preventDefault();
-      if(!open)start();else pick(options[active<0?0:active]);
+      if(!open)start();else if(options.length)pick(options[active<0?0:active]);
     }else if(key==='Escape'||key==='ArrowRight'||key==='ArrowLeft'||key==='Tab'){
       if(open && key==='Tab' && active>=0)pick(options[active]);
       show(false);
     }else if(key==='Backspace'||key==='Delete'){e.preventDefault();pick('');highlight(-1)}
     else if(/^[a-z]$/i.test(key)&&!e.ctrlKey&&!e.metaKey){
-      const i=options.findIndex(n=>n.startsWith(key.toUpperCase()));
+      const i=options.findIndex(n=>display(n).toUpperCase().startsWith(key.toUpperCase()));
       if(i>=0){show(true);highlight(i)}
     }
   }
   return <div className="field crew-list">
-    <label htmlFor={id}>{label}</label>
+    <label htmlFor={id}>{label}{required&&<span aria-hidden="true" className="required"> *</span>}</label>
     <input id={id} role="combobox" aria-controls={id+'-list'} aria-expanded={open}
       aria-activedescendant={open&&active>=0?id+'-'+active:undefined} inputMode="none"
-      value={value||''} onChange={()=>{}} placeholder="Select name" autoComplete="off"
+      value={value?display(value):''} required={required} onChange={()=>{}} placeholder={entries[0][1]} autoComplete="off"
       onFocus={start} onClick={start} onBlur={()=>show(false)} onKeyDown={keydown}/>
-    {open&&<div role="listbox" id={id+'-list'} aria-label={label+' choices'}>
+    {open&&<div ref={list} role="listbox" id={id+'-list'} aria-label={label+' choices'}>
       {options.map((name,i)=><div role="option" aria-selected={i===active} key={name} id={id+'-'+i}
-        onMouseDown={e=>e.preventDefault()} onClick={()=>pick(name)}>{name}</div>)}
+        onMouseDown={e=>e.preventDefault()} onClick={()=>pick(name)}>{display(name)}</div>)}
       <button type="button" tabIndex={-1} onMouseDown={e=>e.preventDefault()} onClick={()=>pick('')}>Clear selection</button>
     </div>}
   </div>;
@@ -340,7 +346,10 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
     } finally { setBusy(false); }
   }
 
-  const field = (key,label,props = {}) => <Field label={label} value={sheet[key]} change={v => update({ [key]:v })} {...props}/>;
+  const field = (key,label,props = {}) => {
+    const Control=props.options?WorksheetList:Field;
+    return <Control label={label} value={sheet[key]} change={v => update({ [key]:v })} {...props}/>;
+  };
   const label = (scope,key,fallback) => fieldLabel(settings,scope,key,fallback);
   const show = (scope,key) => fieldVisible(settings,scope,key);
   const multi=editing && sheet.fabrics.length>1;
@@ -378,7 +387,7 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
           {field('lot_no',label('lot','lot_no','Cutting No.'),{ required:true,maxLength:60,placeholder:'Lot number',readOnly:editing })}
           {field('cutting_date',label('lot','cutting_date','Date'),{ type:'date',required:true })}
           {show('lot','sort_no') && field('sort_no',label('lot','sort_no','Sort No.'),{ maxLength:250 })}
-          {multi ? sheet.fabrics.map((f,i)=><Field key={f.id} label={'Fabric '+(i+1)} required
+          {multi ? sheet.fabrics.map((f,i)=><WorksheetList key={f.id} label={'Fabric '+(i+1)} required
             value={f.name} options={choices(fabrics,'Select fabric',record.colours[i].name)}
             change={v=>update({fabrics:sheet.fabrics.map(c=>c.id===f.id ? {...c,name:v} : c)})}/>) :
             field('colour',label('colour','name','Fabric'),{ options:choices(fabrics,'Select fabric',editing && record.colours[0]?.name),
@@ -387,8 +396,8 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
           {show('lot','belt_type') && field('belt_type',label('lot','belt_type','Belt Type'),{ options:choices(belts,'Select belt') })}
           </>}
           {show('cut','marker_metres') && <div className="lay-field">{field('lay',label('cut','marker_metres','Lay Length (m)'),{ ...decimal,name:'lay',placeholder:sheet.mixedLay?'New rows only':'0.00' })}</div>}
-          {show('lot','cutting_master') && <NameList label={label('lot','cutting_master','Cutting Master')} names={masters} value={sheet.cutting_master} change={cutting_master=>update({cutting_master})}/>}
-          <NameList label="Jobber" names={jobbers} value={sheet.jobber} change={jobber=>update({jobber})}/>
+          {show('lot','cutting_master') && <WorksheetList label={label('lot','cutting_master','Cutting Master')} names={masters} value={sheet.cutting_master} change={cutting_master=>update({cutting_master})}/>}
+          <WorksheetList label="Jobber" names={jobbers} value={sheet.jobber} change={jobber=>update({jobber})}/>
           {newRolls.length>0 && shrinkages.map(([key,name,unit,min,max]) => !sheet[key+'_varies'] && show('batch',key) && <div className="lay-field" key={key}>
             {field(key,label('batch',key,name+' ('+unit+')'),{ ...decimal,min,max,step:0.01,placeholder:'0.00' })}
           </div>)}
