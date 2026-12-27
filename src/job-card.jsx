@@ -62,7 +62,7 @@ export function JobCard({record,settings,summary,permissions,onSaved}) {
 
   const value=(key,label,props={})=>editable
     ? <Field label={label} value={card[key]??''} maxLength={250} change={v=>patch(key,v)} {...props}/>
-    : <div className="job-value"><span>{label}</span><b>{key==='issued_on'?dateLabel(card[key]):
+    : <div className="job-value"><span>{label}</span><b>{props.type==='date'?dateLabel(card[key]):
       key==='rate' && card[key]!=='' ? money(card[key]) : card[key] || '—'}</b></div>;
   const cell=(key,label,fallback)=>editable
     ? <input aria-label={label} maxLength={32} value={card[key]??''} onChange={e=>patch(key,e.target.value)}/>
@@ -100,7 +100,10 @@ export function JobCard({record,settings,summary,permissions,onSaved}) {
     <form onSubmit={submit} onKeyDown={moveWorksheetFocus}>
       <fieldset disabled={busy || stale}>
         <div className="job-fields">
-          {card ? <>{value('worker','Jobber',{required:true})}{value('issued_on','Issue date',{type:'date',required:true})}
+          {card ? <>{value('worker','Jobber',{required:true})}
+            {value('issued_on','Outward Date',{type:'date',required:true})}
+            {value('inward_on','Inward Date',{type:'date',min:card.issued_on || undefined})}
+            {value('washer','Washer Name',{placeholder:'Washer name'})}
             {value('rate','Lot rate (₹/pc)',{type:'number',min:0,max:99999999.99,step:0.01,inputMode:'decimal'})}</>
             : <div className="job-value"><span>Jobber</span><b>{lot.jobber || '—'}</b></div>}
           {status}

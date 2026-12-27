@@ -31,6 +31,7 @@ In the project's SQL Editor, open a new query for each file and run the whole fi
 18. [`supabase/migrations/202612250001_sheet_order.sql`](supabase/migrations/202612250001_sheet_order.sql)
 19. [`supabase/migrations/202612250002_washing_program.sql`](supabase/migrations/202612250002_washing_program.sql)
 20. [`supabase/migrations/202612270001_roll_sort.sql`](supabase/migrations/202612270001_roll_sort.sql)
+21. [`supabase/migrations/202612270002_job_inward.sql`](supabase/migrations/202612270002_job_inward.sql)
 
 File 18 keeps fabric rolls and cutting rows in worksheet order. Original insert history supplies the initial order for older lots.
 

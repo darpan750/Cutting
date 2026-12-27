@@ -522,6 +522,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612250001_sheet_order.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612250002_washing_program.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612270001_roll_sort.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612270002_job_inward.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
@@ -615,8 +616,12 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       let rev=await change('PLAN',initial.revision,'lot','update',{status:'open'});
       await assert.rejects(save(rev,{...card,rate:'-1'},null),/rate/);
       await assert.rejects(save(rev,{...card,elastic_status:'bad'},null),/Invalid job/);
-      rev=await save(rev,{...card,elastic_status:'OK',elastic_date:'2026-12-24',narration:'private note'},null);
+      rev=await save(rev,card,null);
+      await assert.rejects(save(rev,{...card,inward_on:'2026-12-23'},null),/Inward date/);
+      rev=await save(rev,{...card,inward_on:'2026-12-27',washer:'Unit W',elastic_status:'OK',elastic_date:'2026-12-24',narration:'private note'},null);
       const original=await read();
+      assert.equal(original.job_card.inward_on,'2026-12-27');
+      assert.equal(original.job_card.washer,'Unit W');
       assert.equal(original.job_payment,'Pending');
       for(const status of ['open','complete']){
         if(status==='complete') rev=await change('PLAN',rev,'lot','update',{status});

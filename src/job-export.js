@@ -1,3 +1,5 @@
+import { dateLabel } from './model.js';
+
 // Render the saved review tables into A4 pages with system fonts for local scripts.
 export async function exportCard(action,lot,card,payment,photoCount){
   const root=document.querySelector('.job-card.expanded');
@@ -61,8 +63,11 @@ export async function exportCard(action,lot,card,payment,photoCount){
   }
   start();
   text([lot.fit,lot.belt_type].filter(Boolean).join('   /   '),44,y+52,790,42,true);
-  text(card.worker,44,y+100,790,29,true,teal);
-  text('Issued '+card.issued_on+'     •     Rate '+(card.rate?'₹'+card.rate+' / pc':'—')+'     •     '+payment,44,y+148,790);
+  text('Jobber  '+card.worker,44,y+92,375,24,true,teal);
+  text('Washer Name  '+(card.washer||'—'),444,y+92,390,24,true,teal);
+  text('Outward Date  '+dateLabel(card.issued_on),44,y+132,375);
+  text('Inward Date  '+dateLabel(card.inward_on),444,y+132,390);
+  text('Rate '+(card.rate?'₹'+card.rate+' / pc':'—')+'     •     '+payment,44,y+168,790);
   photos.forEach((img,i)=>{
     const scale=Math.min(160/img.naturalWidth,180/img.naturalHeight);
     ctx.drawImage(img,850+175*i,y,img.naturalWidth*scale,img.naturalHeight*scale);
