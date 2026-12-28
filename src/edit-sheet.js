@@ -68,9 +68,10 @@ export function editPayload(sheet,record,settings,isAdmin) {
   const lot=record.lot.lot_no;
   if (sheet.lot_no!==lot || !sheet.cutting_date) throw Error('Check lot and date.');
   const details={...select(sheet,lotKeys),...extra(sheet),...designPayload(sheet,lot)};
+  for(const key of ['fit','belt_type','jobber','cutting_master']) details[key]=details[key].trim();
   const multi=record.colours.length>1;
-  if (!multi && sheet.colour && sheet.colour!==record.colours[0]?.name) details.fabric_name=sheet.colour;
-  const fabrics=multi ? sheet.fabrics.filter(f=>f.name!==record.colours.find(c=>c.id===f.id)?.name).map(({id,name})=>({id,name})) : [];
+  if (!multi && sheet.colour && sheet.colour!==record.colours[0]?.name) details.fabric_name=sheet.colour.trim();
+  const fabrics=multi ? sheet.fabrics.filter(f=>f.name!==record.colours.find(c=>c.id===f.id)?.name).map(({id,name})=>({id,name:name.trim()})) : [];
   const data=measure(sheet);
   validatePlan(sheet,data);
   const known=new Set([...(record.lot.sheet_size_ids || []),...record.cuts.flatMap(c=>c.quantities.map(q=>q.size_id))]);

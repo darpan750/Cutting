@@ -523,11 +523,12 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612250002_washing_program.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612270001_roll_sort.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612270002_job_inward.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612280001_worksheet_choices.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
       const plan=blankSheet(settings2);
-      Object.assign(plan,{lot_no:'PLAN',cutting_master:'Master one',jobber:'Workshop A',colour:'LYCRA',lay:'4.34',sizes:['28','32'],balance_sizes:['28']});
+      Object.assign(plan,{lot_no:'PLAN',cutting_master:'Master one',jobber:'Workshop A',colour:'DENIM SOFT',fit:'SLIM',belt_type:'TIE BELT',lay:'4.34',sizes:['28','32'],balance_sizes:['28']});
       Object.assign(plan,addRoll(plan));
       const [a,b]=plan.rolls;
       Object.assign(a,{bale:'Z',metres:'340',sort_no:'007A'});
@@ -544,7 +545,13 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       invalid.cuts[1].mix[a.id]=2;
       await assert.rejects(save(invalid),/MIX/);
       assert.equal(await record('PLAN'),null);
+      const suggestions=async()=> (await database.query("select public.register_settings()->'suggestions' as s")).rows[0].s;
+      assert.deepEqual(await suggestions(),{});
       await save(payload);
+      assert.deepEqual(await suggestions(),{name:['DENIM SOFT'],fit:['SLIM'],belt_type:['TIE BELT'],cutting_master:['MASTER ONE'],jobber:['WORKSHOP A']});
+      await login(viewer);
+      assert.deepEqual(await suggestions(),{});
+      await login(staff);
       const created=await record('PLAN');
       assert.deepEqual(created.batches.map(b=>b.batch_no),['Z','B']);
       assert.deepEqual(created.cuts.map(c=>c.reference),payload.cuts.map(c=>c.reference));
@@ -565,12 +572,15 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       assert.deepEqual(draftGroups(reopened,measure(reopened),[],settings2).groups.map(g=>g.avg),[(67.4+4.08/491*101)/101,(338.52+4.08/491*390)/390]);
       assert.equal(measure(reopened).balance,7.7);
       reopened.jobber='Workshop B';
+      reopened.belt_type='Tie  Belt';
       reopened.balances[0].counts['28']=10;
       const revised=editPayload(reopened,created,settings2,false);
       const bad=structuredClone(revised);
       bad.groups[1].sizes.push('28');
       await assert.rejects(save(bad,created.lot.revision),/overlapping/);
       await save(revised,created.lot.revision);
+      assert.deepEqual((await suggestions()).belt_type,['TIE BELT']);
+      assert.deepEqual((await suggestions()).jobber,['WORKSHOP A','WORKSHOP B']);
       await assert.rejects(save(revised,created.lot.revision),{code:'40001'});
       const editedPlan=await record('PLAN');
       assert.deepEqual(editedPlan.batches.map(b=>b.batch_no),['Z','B']);

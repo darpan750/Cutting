@@ -1,6 +1,6 @@
 import { allocateMix, draftGroups, savedGroups, quantities, apportion, readGroups, hasMix, baleCuts, rateSet, isMix, validatePlan } from './production.js';
 import { averageMetres, reconcile, roundMetres, today } from './model.js';
-import { belts, fabrics, fits, photoKeys, standardFit } from './design-options.js';
+import { photoKeys } from './design-options.js';
 
 export const newRoll = () => ({ id:crypto.randomUUID(), sort_no:'', bale:'', metres:'', width_inches:'', p:'1', sample:'', other:'' });
 export const newRow = roll => ({ id:crypto.randomUUID(), roll, counts:{}, layers:'', main:'' });
@@ -49,7 +49,7 @@ export function upgradeDraft(sheet) {
   // Preserve the shared width from older drafts on their original rolls only.
   const { width_inches = '', ...draft } = sheet;
   const rolls = draft.rolls.map(roll => ({ width_inches,...roll }));
-  return { groups:[],cutting_master:'',jobber:'',belt_type:'',...draft,fit:standardFit(draft.fit)||'',rolls,balances,balance_sizes:[...columns] };
+  return { groups:[],cutting_master:'',jobber:'',belt_type:'',...draft,fit:draft.fit||'',rolls,balances,balance_sizes:[...columns] };
 }
 
 export const balanceStarted = item => !!(item.size || item.pieces || item.unassigned || rateSet(item) || item.metres ||
@@ -220,9 +220,7 @@ export function projectedTotals(data) {
 export function sheetPayload(sheet, settings, isAdmin, append = false, data = measure(sheet)) {
   const lot = sheet.lot_no.trim().toUpperCase();
   if (!lot || !sheet.cutting_date) throw new Error('Enter the cutting number and date.');
-  if (!append && !fabrics.includes(sheet.colour)) throw new Error('Choose a fabric for this lot.');
-  if (sheet.fit && !fits.includes(sheet.fit)) throw new Error('Choose a fit from the list.');
-  if (sheet.belt_type && !belts.includes(sheet.belt_type)) throw new Error('Choose a belt type from the list.');
+  if (!append && !sheet.colour?.trim()) throw new Error('Enter a fabric for this lot.');
   const sizes = includeSizes([],sheet.sizes,settings.sizes,isAdmin);
   if (!sheet.sizes.length || sizes.length !== sheet.sizes.length) throw new Error('Choose your sizes first.');
   check(sheet.lay,'lay length');
@@ -299,7 +297,7 @@ export function sheetPayload(sheet, settings, isAdmin, append = false, data = me
   if (append) return { lot,...dimensions,cutting_date:sheet.cutting_date,fabric_id:sheet.fabric_id,
     multiplier:Number(sheet.multiplier), sizes:savedSizes,rolls,cuts };
   return { lot, ...dimensions, ...designPayload(sheet,lot), cutting_date:sheet.cutting_date, colour:sheet.colour.trim(), sort_no:sheet.sort_no.trim(),
-    fit:sheet.fit.trim(), belt_type:sheet.belt_type || '', multiplier:Number(sheet.multiplier), sizes:savedSizes, rolls, cuts };
+    fit:sheet.fit.trim(), belt_type:(sheet.belt_type || '').trim(), multiplier:Number(sheet.multiplier), sizes:savedSizes, rolls, cuts };
 }
 
 // Keep the worksheet order and include any further sizes used after creation.

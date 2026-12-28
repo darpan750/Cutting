@@ -1,6 +1,6 @@
 import { fieldVisible } from './model.js';
 import { shrinkages } from './worksheet.js';
-import { fabrics, fits, photoKeys, standardFit } from './design-options.js';
+import { worksheetLists, photoKeys, standardFit } from './design-options.js';
 
 export const lotKey = value => (value || '').trim().toUpperCase();
 
@@ -76,6 +76,7 @@ export function changeReference(draft,value) {
 
 // Never carry over production activity, dates, order numbers or lot identities.
 export function repeatDetails(record,photo,settings,worksheet,secondPhoto) {
+  const {fabrics,fits}=worksheetLists(settings);
   const { lot, colours, cuts } = record;
   const values = {};
   const notes = [];
@@ -86,7 +87,7 @@ export function repeatDetails(record,photo,settings,worksheet,secondPhoto) {
     if (fieldVisible(settings,'lot',key)) add(key,lot[key]);
   }
   if (lot.fit && fieldVisible(settings,'lot','fit')) {
-    const fit = standardFit(lot.fit);
+    const fit = fits.includes(lot.fit)?lot.fit:standardFit(lot.fit);
     if (fits.includes(fit)) add('fit',fit);
     else notes.push('Previous fit '+lot.fit+'. Choose a fit from the list.');
   }

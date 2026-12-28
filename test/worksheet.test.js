@@ -208,8 +208,13 @@ test('old colours are not fabrics and a repeated pair can be changed independent
   assert.equal(cleared.design_photo,undefined);
   assert.equal(cleared.design_photo_2,'manual');
   assert.equal(cleared.belt_type,'');
-  for (const bad of [{colour:'Blue'},{fit:'Slim'},{belt_type:'Unknown'}])
-    assert.throws(()=>sheetPayload({...reference(),...bad},settings,true),/Choose/);
+  const custom={colour:'DENIM',fit:'SLIM',belt_type:'DRAWSTRING'};
+  const saved=sheetPayload({...reference(),...custom},settings,true);
+  for(const key of Object.keys(custom))assert.equal(saved[key],custom[key]);
+  assert.throws(()=>sheetPayload({...reference(),colour:'  '},settings,true),/fabric/);
+  const shared={...settings,suggestions:{name:['DENIM'],fit:['SLIM']}};
+  const repeated=repeatDetails({lot:custom,colours:[{name:'DENIM'}],cuts:[]},null,shared,true);
+  for(const key of Object.keys(custom))assert.equal(repeated.values[key],custom[key]);
 });
 
 test('repeat lookup fills design fields and regular sizes, preserves edits and undoes stale values', () => {

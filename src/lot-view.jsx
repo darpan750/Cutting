@@ -2,7 +2,7 @@ import { GroupBreakdown, GroupSummary } from './group-breakdown.jsx';
 import { baleStats, hasMix, mixLabel, groupStats, readGroups, quantities } from './production.js';
 import { useState } from 'react';
 import { SavedPhoto } from './design.jsx';
-import { fabrics, photoKeys, previousDesign } from './design-options.js';
+import { photoKeys, previousDesign } from './design-options.js';
 import { lotSizes, shrinkages } from './worksheet.js';
 import { roundMetres, dateLabel, fieldLabel, fieldVisible, number, reconcile, sizeTotals, timeLabel, visibleFacts } from './model.js';
 import { DataTable, Dialog, Empty, FabricDifference, Facts, Panel, metres } from './ui.jsx';
@@ -51,8 +51,7 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
   const previous = previousDesign(lot);
   const facts = [
     ...visibleFacts(settings,'lot',[['sort_no','Sort no.',lot.sort_no],['style_no','Style',lot.style_no]]),
-    [fieldLabel(settings,'colour','name','Fabric'),colours.filter(c=>fabrics.includes(c.name)).map(c=>c.name).join(', ') || 'Not set'],
-    ['Original colour',colours.filter(c=>!fabrics.includes(c.name)).map(c=>c.name).join(', ')],
+    [fieldLabel(settings,'colour','name','Fabric'),colours.map(c=>c.name).join(', ') || 'Not set'],
     ...visibleFacts(settings,'lot',[['fit','Fit',previous?.fit || lot.fit || 'Not set'],['belt_type','Belt Type',lot.belt_type || (previous ? previous.belt_type+' (suggested)' : 'Not set')]]),
     ...visibleFacts(settings,'lot',[['fit','Previous fit',previous && lot.fit]]),
     ['Repeat lot',lot.repeat_lot_no],
@@ -176,7 +175,7 @@ export function Fabric({ record, settings, permissions, summary }) {
 }
 
 function fabricDescription(value) {
-  return fabrics.includes(value) ? value : value ? 'Not set · colour '+value : 'Not set';
+  return value || 'Not set';
 }
 
 function cutLabel(record,cut) {

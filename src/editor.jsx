@@ -1,10 +1,11 @@
+import { WorksheetList } from './worksheet-list.jsx';
 import { useState } from 'react';
 import { rpc } from './api.js';
 import { fieldLabel, fieldVisible, number, quantitiesForSave, roundMetres, today } from './model.js';
 import { DataTable, Dialog, ErrorNotice, Field } from './ui.jsx';
 import { SizePicker } from './size-picker.jsx';
 import { DesignFields } from './design.jsx';
-import { belts, choices, fabrics, fits, previousDesign } from './design-options.js';
+import { worksheetLists, choices, previousDesign } from './design-options.js';
 import { editDraft } from './repeat.js';
 import { designPayload, measurements } from './worksheet.js';
 
@@ -77,6 +78,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
   const [addingSize,setAddingSize] = useState(false);
   const [updatedBook,setUpdatedBook] = useState(null);
   const book = updatedBook?.revision > settings.revision ? updatedBook : settings;
+  const {fabrics,fits,belts,masters,jobbers}=worksheetLists(book);
   const balanceOnly = editor.balanceOnly;
   const [rollEdits,setRollEdits] = useState({});
   const selectedRoll = entity==='cut' && !balanceOnly && operation==='create' && record.batches.find(b=>b.id===draft.batch_id);
@@ -170,8 +172,7 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
               <p>Previous fit: {row.fit}</p>
               <button type="button" className="button small" onClick={()=>setDraft(current=>editDraft(current,split))}>Use {split.fit} and {split.belt_type}</button>
             </div>}
-            {entity==='lot' && draft.colour && !fabrics.includes(draft.colour) && <p className="wide">Previous colour: {draft.colour}. Choose the fabric below to update all rolls on this lot.</p>}
-            {entity === 'lot' && Object.hasOwn(draft,'colour') && <Field label={fieldLabel(book,'colour','name','Fabric')}
+            {entity === 'lot' && Object.hasOwn(draft,'colour') && <WorksheetList maxLength={100} label={fieldLabel(book,'colour','name','Fabric')}
               required={!!record?.colours.length} value={draft.colour} change={value=>setValue('colour',value)}
               options={choices(fabrics,'Select fabric',record?.colours[0]?.name)}/>}
             {entity === 'batch' && <Field label={labelFor('colour_id','Fabric')} required value={draft.colour_id} change={value => setValue('colour_id',value)} options={[
@@ -189,11 +190,11 @@ export function LotEditor({ editor, record, settings, isAdmin, baseRevision, cur
               <Field key={key} label={fieldLabel(book,'batch',key,name+' ('+unit+')')} {...decimal} min={min} max={max} step={0.01}
                 value={Object.hasOwn(dimensions,key) ? dimensions[key] : selectedRoll[key]}
                 change={value=>setRollEdits({ ...rollEdits,[draft.batch_id]:{ ...dimensions,[key]:value===''?null:value } })}/>)}
-            {fields.filter(([key]) => (isVisible(key) || (balanceOnly && key === 'remarks')) && (!balanceOnly || ['cut_on','balance_used','remarks'].includes(key))).map(([key,label,attributes]) => <Field key={key} label={balanceOnly && key === 'remarks' ? 'Balance details' : labelFor(key,label)} maxLength={key === 'remarks' ? 4000 : 250}
+            {fields.filter(([key]) => (isVisible(key) || (balanceOnly && key === 'remarks')) && (!balanceOnly || ['cut_on','balance_used','remarks'].includes(key))).map(([key,label,attributes]) => {const Control=(entity==='lot'&&['fit','belt_type','cutting_master','jobber'].includes(key))||(entity==='colour'&&key==='name')?WorksheetList:Field;return <Control key={key} label={balanceOnly && key === 'remarks' ? 'Balance details' : labelFor(key,label)} maxLength={key === 'remarks' ? 4000 : entity==='colour'?100:250}
               {...attributes} {...(key === 'layers' && draft.method === 'ratio' ? { required:true, min:1 } : {})}
-              options={key==='fit' ? choices(fits,'Select fit',row?.fit) : key==='belt_type' ? choices(belts,'Select belt') :
+              options={key==='cutting_master'?choices(masters,'Select name'):key==='jobber'?choices(jobbers,'Select name'):key==='fit' ? choices(fits,'Select fit',row?.fit) : key==='belt_type' ? choices(belts,'Select belt') :
                 entity==='colour' && key==='name' ? choices(fabrics,'Select fabric',row?.name) : attributes?.options}
-              value={draft[key]} change={value => setValue(key,value)} readOnly={key === 'lot_no' && !!row} />)}
+              value={draft[key]} change={value => setValue(key,value)} readOnly={key === 'lot_no' && !!row} />})}
             {rollExtras && [['p_count','P (Parts)',integer],['sample_metres','Sample used (m)',decimal],['other_metres','Other (m)',decimal]]
               .map(([key,label,props]) => <Field key={key} label={label} {...props} value={draft[key]} change={value => setValue(key,value)}/>)}
             {settings.field_definitions.filter(field => field.scope === entity && field.active).map(field =>

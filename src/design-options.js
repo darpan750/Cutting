@@ -1,6 +1,13 @@
 export const fabrics = ['LYCRA','NON LYCRA','LINEN'];
 export const fits = ['STRAIGHT FIT','COMFORT FIT','WIDE LEG','SUPER WIDE LEG','BOOT CUT','BARREL FIT'];
 export const belts = ['ROUND ELASTIC','3/4 ELASTIC','FIX BELT'];
+export const masters=['DAULAT MASTER'];
+export const jobbers=['FIROZ BHAI','VISHAL BHAI','SHARAD BHAI','NARESH BHAI','SANJAY BHAI','RANJAN BEN','AYODHYA'];
+export function worksheetLists(settings){
+  const merge=(base,key)=>[...new Set([...base,...(settings.suggestions?.[key]||[])])];
+  return {fabrics:merge(fabrics,'name'),fits:merge(fits,'fit'),belts:merge(belts,'belt_type'),
+    masters:merge(masters,'cutting_master'),jobbers:merge(jobbers,'jobber')};
+}
 export const photoKeys = ['design_photo','design_photo_2'];
 
 // Existing lots can keep their original labels when an unrelated detail changes.
