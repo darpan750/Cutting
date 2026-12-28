@@ -1,7 +1,7 @@
 import { SavedPhoto } from './design.jsx';
 import { photoKeys } from './design-options.js';
 import { exportCard } from './job-export.js';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { rpc } from './api.js';
 import { dateLabel, fieldVisible, money, number, sizeTotals, today } from './model.js';
 import { DataTable, ErrorNotice, Field, Panel } from './ui.jsx';
@@ -13,7 +13,7 @@ const notes=[['thread','Thread'],['interlock','Interlock'],['bartek','Bartek'],
   ['zipper','Zipper'],['size_label','Size label'],['inner_kaj','Inner kaj'],['elastic','Elastic']];
 const options=[['Pending','Pending'],['Paid','Paid']];
 
-export function JobCard({record,settings,summary,permissions,onSaved}) {
+export function JobCard({record,settings,summary,permissions,onSaved,onEditing}) {
   const {cuts}=record;
   const lot={...record.lot,job_payment:'Pending',...record.stitching};
   const [expanded,expand]=useState(false);
@@ -22,6 +22,8 @@ export function JobCard({record,settings,summary,permissions,onSaved}) {
   const {canWrite,isAdmin}=permissions;
   const canPay=canWrite && isAdmin;
   const [draft,setDraft]=useState(null);
+  const editing=!!draft;
+  useEffect(()=>{onEditing?.(editing);return ()=>onEditing?.(false)},[editing,onEditing]);
   const [error,setError]=useState(null);
   const [busy,setBusy]=useState(false);
   const saved=lot.job_card;

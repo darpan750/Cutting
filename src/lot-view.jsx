@@ -83,6 +83,9 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
               <p>{dateLabel(lot.cutting_date)} · {record.batches.length} {record.batches.length===1?'roll':'rolls'} · {record.cuts.length} {record.cuts.length===1?'entry':'entries'}</p></div>
             {role !== 'viewer' && <div className="actions no-print">
               {canWrite && <button type="button" className="button" onClick={edit}><Icon name="edit"/>Edit lot</button>}
+              {isAdmin && !lot.archived && <button type="button" className="button" disabled={permissions.jobEditing}
+                title={permissions.jobEditing?'Save or cancel the job card first':undefined}
+                onClick={()=>open({entity:'lot',operation:'rename'})}>Change lot number</button>}
               {isAdmin && lot.archived && <>
                 <button type="button" className="button primary" onClick={()=>open({entity:'lot',row:lot,operation:'restore'})}>Restore lot</button>
                 <button type="button" className="button delete" onClick={()=>open({entity:'lot',row:lot,operation:'purge'})}><Icon name="delete"/>Permanently delete</button>

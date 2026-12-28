@@ -525,6 +525,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612270002_job_inward.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612280001_worksheet_choices.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612280002_manage_choices.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612280003_rename_lot.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
@@ -671,6 +672,31 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       assert.equal((await read()).job_payment,'Paid');
       assert.equal((await current()).status,'complete');
       assert.deepEqual((await read()).job_card,original.job_card);
+      const rename=async(from,revision,to)=>(await database.query('select public.rename_cutting_lot($1,$2,$3) as result',[from,revision,to])).rows[0].result;
+      for(const role of [viewer,staff,unassigned]){
+        await login(role);
+        await assert.rejects(rename('PLAN',rev,'CORRECTED'),{code:'42501'});
+      }
+      await login(admin);
+      await assert.rejects(rename('PLAN',rev-1,'CORRECTED'),{code:'40001'});
+      await assert.rejects(rename('PLAN',rev,'  '),/different lot/);
+      await assert.rejects(rename('PLAN',rev,' plan '),/different lot/);
+      await details('REPEAT-PLAN',null,{...input,repeat_lot_no:'PLAN'});
+      await assert.rejects(rename('PLAN',rev,'REPEAT-PLAN'),/already in use/);
+      await details('PLAN',rev,{design_photo:bytes});
+      const prior=await record('PLAN');
+      assert.equal(await rename('PLAN',prior.lot.revision,' corrected '),'CORRECTED');
+      assert.equal(await record('PLAN'),null);
+      const corrected=await record('CORRECTED');
+      assert.equal(corrected.lot.status,'complete');
+      assert.equal((await record('REPEAT-PLAN')).lot.repeat_lot_no,'CORRECTED');
+      assert.equal(await photo('CORRECTED',corrected.lot.design_photo_id),bytes);
+      for(const key of ['colours','batches','cuts','jobwork'])
+        assert.deepEqual(corrected[key],JSON.parse(JSON.stringify(prior[key]).replaceAll('"lot_no":"PLAN"','"lot_no":"CORRECTED"')));
+      await rename('CORRECTED',corrected.lot.revision,'PLAN');
+      assert.equal((await read()).job_payment,'Paid');
+      assert.deepEqual((await read()).job_card,original.job_card);
+      rev=(await current()).revision;
       rev=await change('PLAN',rev,'lot','delete',{});
       await assert.rejects(save(rev,null,'Pending'),{code:'P0002'});
     });

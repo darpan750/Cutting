@@ -342,7 +342,9 @@ export function CuttingSheet({ settings, userId, isAdmin, saved, record, editing
             {newRolls.length>0 && field('fabric_id','Fabric for new rolls',{ required:true,
               options:[['','Select fabric'],...record.colours.map(c=>[c.id,c.name])] })}
           </> : <>
-          {field('lot_no',label('lot','lot_no','Cutting No.'),{ required:true,maxLength:60,placeholder:'Lot number',readOnly:editing })}
+          {editing&&isAdmin?<div>{field('lot_no',label('lot','lot_no','Cutting No.'),{readOnly:true})}
+            <small>Use “Change lot number” on the lot page.</small></div>:
+            field('lot_no',label('lot','lot_no','Cutting No.'),{ required:true,maxLength:60,placeholder:'Lot number',readOnly:editing })}
           {field('cutting_date',label('lot','cutting_date','Date'),{ type:'date',required:true })}
           {show('lot','sort_no') && field('sort_no',label('lot','sort_no','Sort No.'),{ maxLength:250 })}
           {multi ? sheet.fabrics.map((f,i)=><WorksheetList key={f.id} label={'Fabric '+(i+1)} required

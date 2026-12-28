@@ -179,6 +179,41 @@ function DeleteArchivedLot({ record, current, close, deleted }) {
   </Dialog>;
 }
 
+function RenameLot({lot,current,close,saved}){
+  const [value,setValue]=useState(lot.lot_no);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState(null);
+  const next=value.trim().toUpperCase();
+  const stale=!current || current.archived || current.revision!==lot.revision;
+  const ready=!busy&&!stale&&next&&next!==lot.lot_no&&next.length<=60;
+  async function submit(event){
+    event.preventDefault();
+    if(!ready)return;
+    setBusy(true);
+    try{
+      const result=await rpc('rename_cutting_lot',{original:lot.lot_no,expected:lot.revision,replacement:next});
+      window.location.replace(lotHref(result));
+      saved('Lot '+lot.lot_no+' changed to '+result+'.');
+    }catch(failure){setError(failure);setBusy(false)}
+  }
+  return <Dialog title="Change lot number" close={close} busy={busy}>
+    <form onSubmit={submit}>
+      <div className="dialog-body">
+        <p style={{overflowWrap:'anywhere'}}>Current lot number <strong>{lot.lot_no}</strong></p>
+        <Field label="New lot number" value={value} change={v=>{setValue(v);setError(null)}} required maxLength={60}
+          autoComplete="off" onFocus={e=>e.target.select()} disabled={busy||stale}/>
+        <p className="notice">All saved entries, photos, the job card and repeat lot references will move to the new number. The old number will be available for reuse.</p>
+        {stale&&<p role="alert" className="notice error">This lot has changed. Reopen it before changing the number.</p>}
+        <ErrorNotice error={error}/>
+      </div>
+      <div className="dialog-footer">
+        <button type="button" className="button" disabled={busy} onClick={close}>Cancel</button>
+        <button className="button primary" disabled={!ready} style={{whiteSpace:'normal',overflowWrap:'anywhere'}}>{busy?'Changing…':ready?'Change to '+next:'Change number'}</button>
+      </div>
+    </form>
+  </Dialog>;
+}
+
 export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const load = useCallback(async () => {
     const data=await rpc('lot_record',{ lot:lotNo });
@@ -192,7 +227,8 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const isAdmin = role === 'admin';
   const closed = lot?.status === 'complete';
   const canWrite = !!lot && !lot.archived && (isAdmin || (role === 'staff' && !closed));
-  const permissions = { canWrite,isAdmin,open };
+  const [jobEditing,setJobEditing]=useState(false);
+  const permissions = { canWrite,isAdmin,open,jobEditing };
   useEffect(() => { window.scrollTo(0,0); }, [lotNo]);
   const adding = editor && !editor.change.row && !editor.change.advanced && ['batch','cut'].includes(editor.change.entity);
   const editing = ['lot','cut','batch'].includes(editor?.change.entity) && editor.change.row && !editor.change.operation;
@@ -203,7 +239,9 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
       record={editor.record} balanceOnly={editor.change.balanceOnly} focusGroups={editor.change.focusGroups} addingRoll={editor.change.entity==='batch'} closeAddition={close}
       stale={!canWrite || lot.revision!==editor.revision} saved={(_,message)=>{close();onSaved(message);}}/></div>;
   }
-  const activeEditor = editor?.change.operation === 'purge'
+  const activeEditor = editor?.change.operation === 'rename'
+    ? isAdmin && <RenameLot lot={editor.record.lot} current={lot} close={()=>setEditor(null)} saved={message=>{setEditor(null);onSaved(message)}}/>
+    : editor?.change.operation === 'purge'
     ? isAdmin && <DeleteArchivedLot record={editor.record} current={lot} close={()=>setEditor(null)} deleted={number=>{
         setEditor(null);
         window.location.hash = '#/lots/archived';
@@ -219,7 +257,7 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <div className="print-only"><strong>{settings.business_name}</strong><p>LOT CUTTING & JOBWORK REGISTER</p></div>
     <ErrorNotice error={error} retry={refresh} />
     <LotOverview {...view} role={role}/>
-    {isAdmin && <JobCard key={lotNo} {...view} onSaved={onSaved}/>}
+      {isAdmin && <JobCard key={lotNo} {...view} onSaved={onSaved} onEditing={setJobEditing}/>}
     <Fabric {...view}/>
     {(fieldVisible(settings,'lot','remarks') && lot.remarks || lot.washing_program) && <div className="lot-notes">
       {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title="Narration"><p className="remarks">{lot.remarks}</p></Panel>}
