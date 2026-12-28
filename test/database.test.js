@@ -524,6 +524,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612270001_roll_sort.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612270002_job_inward.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612280001_worksheet_choices.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612280002_manage_choices.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
@@ -581,6 +582,24 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       await save(revised,created.lot.revision);
       assert.deepEqual((await suggestions()).belt_type,['TIE BELT']);
       assert.deepEqual((await suggestions()).jobber,['WORKSHOP A','WORKSHOP B']);
+      const modify=(value,next)=>database.query('select public.manage_worksheet_choice($1,$2,$3)',['jobber',value,next]);
+      for(const role of [staff,viewer,unassigned]){
+        await login(role);
+        await assert.rejects(modify('WORKSHOP B',null),{code:'42501'});
+        await assert.rejects(modify('WORKSHOP B','OTHER'),{code:'42501'});
+      }
+      await login(admin);
+      await assert.rejects(modify('VISHAL BHAI',null),/custom/);
+      await assert.rejects(modify('WORKSHOP B','  '),/Invalid/);
+      await assert.rejects(modify('WORKSHOP B','workshop a'),/already exists/);
+      await assert.rejects(modify('WORKSHOP B','vishal bhai'),/already exists/);
+      await modify('WORKSHOP B','  Workshop  C ');
+      assert.deepEqual((await suggestions()).jobber,['WORKSHOP A','WORKSHOP C']);
+      await assert.rejects(modify('WORKSHOP B',null),{code:'40001'});
+      await modify('WORKSHOP C',null);
+      assert.deepEqual((await suggestions()).jobber,['WORKSHOP A']);
+      assert.equal((await record('PLAN')).lot.jobber,'Workshop B');
+      await login(staff);
       await assert.rejects(save(revised,created.lot.revision),{code:'40001'});
       const editedPlan=await record('PLAN');
       assert.deepEqual(editedPlan.batches.map(b=>b.batch_no),['Z','B']);

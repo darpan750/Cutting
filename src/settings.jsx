@@ -4,6 +4,7 @@ import { registerFields } from './editor.jsx';
 import { Audit } from './register.jsx';
 import { DataTable, Dialog, ErrorNotice, Field, Panel } from './ui.jsx';
 import { CreateLogin } from './create-login.jsx';
+import { DropdownSettings } from './dropdown-settings.jsx';
 
 const scopes = [['lot','Lot'],['batch','Fabric batch'],['cut','Cutting entry'],['jobwork','Jobwork']];
 const booleanOptions = [['true','Active'],['false','Inactive']];
@@ -109,6 +110,7 @@ export function Settings({ settings, signal, userId, onSaved }) {
   return <>
     <div className="page-heading"><div><p className="eyebrow">ADMINISTRATION</p><h1>Register settings</h1></div>
       <button className="button primary" onClick={() => open('login')}>Create login</button></div>
+    <DropdownSettings settings={settings} onSaved={onSaved}/>
     <Panel title="Field names & visibility" secondary="Rename fields and hide optional fields across all devices."
       actions={<button className="button small secondary" onClick={() => open('layout',{ hidden:settings.hidden_fields || [], labels:settings.field_labels || {} })}>Rename or hide fields</button>}>
       <p className="remarks">{Object.keys(settings.field_labels || {}).length} renamed · {(settings.hidden_fields || []).length} hidden</p>
