@@ -1,6 +1,7 @@
 import { SavedPhoto } from './design.jsx';
 import { photoKeys } from './design-options.js';
 import { exportCard } from './job-export.js';
+import { jobQuantities } from './job-quantities.js';
 import { useEffect, useState } from 'react';
 import { rpc } from './api.js';
 import { dateLabel, fieldVisible, money, number, sizeTotals, today } from './model.js';
@@ -31,6 +32,9 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
   const stale=!!draft && (draft.revision!==lot.revision || !canWrite || (!details && !canPay));
   const payment=draft?.payment ?? lot.job_payment;
   const card=details ? draft.card : saved;
+  const counts=jobQuantities(card,summary.pieces);
+  const quantity={type:'number',min:0,max:999999999,step:1,inputMode:'numeric'};
+  const calculated=(label,n)=><div className="job-value"><span>{label}</span><b>{n==null?'—':number(n)}</b></div>;
   const editable=details && canWrite;
   const rows=cuts.filter(c=>c.quantities.some(q=>q.pieces>0));
   const totals=sizeTotals(cuts);
@@ -55,6 +59,9 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
     try {
       const payload=details?{...card,worker:card.worker.trim(),rate:card.rate===''?'':Number(card.rate).toFixed(2)}:null;
       if(details && !payload.worker) throw Error('Enter the jobber name.');
+      if(details)for(const key of ['inward_pieces','samples']){
+        if(payload[key])payload[key]=String(Number(payload[key]));
+      }
       await rpc('save_job_card',{lot:lot.lot_no,expected:draft.revision,card:payload,
         payment:canPay && payment!==lot.job_payment ? payment : null});
       cancel();show(true);
@@ -75,7 +82,7 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
   async function output(action){
     setBusy(true);setError(null);inform('');
     try{
-      const message=await exportCard(action,lot,card,payment,photoKeys.filter(k=>lot[k+'_id']).length);
+      const message=await exportCard(action,lot,card,payment,photoKeys.filter(k=>lot[k+'_id']).length,counts);
       inform(message||'');
     }catch(e){if(e.name!=='AbortError')setError(e);}
     finally{setBusy(false);}
@@ -105,12 +112,19 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
           {card ? <>{value('worker','Jobber',{required:true})}
             {value('issued_on','Outward Date',{type:'date',required:true})}
             {value('inward_on','Inward Date',{type:'date',min:card.issued_on || undefined})}
+            {calculated('Number of days',counts.days)}
             {value('washer','Washer Name',{placeholder:'Washer name'})}
             {value('rate','Lot rate (₹/pc)',{type:'number',min:0,max:99999999.99,step:0.01,inputMode:'decimal'})}</>
             : <div className="job-value"><span>Jobber</span><b>{lot.jobber || '—'}</b></div>}
           {status}
         </div>
         {card && <>
+          <div className="job-fields job-returns">
+            {calculated('Outward pieces',counts.outward)}
+            {editable?value('inward_pieces','Inward pieces',quantity):calculated('Inward pieces',counts.inward)}
+            {editable?value('samples','Samples',{...quantity,placeholder:'0'}):calculated('Samples',counts.samples)}
+            {calculated('Short',counts.short)}
+          </div>
           <DataTable label="Job card sizes and thread" className="job-table"
             headings={['No.',...sizes.map(s=>s.label),'Total','Thread no.','Colour']}>
             <tbody>

@@ -4,7 +4,9 @@
 .job-card .panel-heading .actions {flex-wrap:wrap}
 .job-card fieldset {margin:0;padding:0;border:0;min-width:0}
 .job-card form {min-width:0}
-.job-fields,.job-counts {display:grid;gap:1rem;padding:1rem;grid-template-columns:repeat(6,minmax(0,1fr))}
+.job-fields,.job-counts {display:grid;gap:1rem;padding:1rem;grid-template-columns:repeat(7,minmax(0,1fr))}
+.job-card .job-returns {grid-template-columns:repeat(4,minmax(0,1fr));background:#f1f6fa;border-block:1px solid #d7e3ee;align-items:center}
+.job-returns .job-value:last-child b {color:#006e66;font-size:1.2rem}
 .job-fields :is(input,select,.field) {width:100%;min-width:0}
 .job-value {display:grid;gap:.4rem;overflow-wrap:anywhere}
 .job-value span,.job-help {font-size:.89rem;color:#49627b;font-weight:500}
@@ -23,11 +25,12 @@
 .job-notes {grid-template-columns:repeat(3,minmax(0,1fr))}
 .job-help {margin:0 1rem}
 .job-buttons {padding:1rem;display:flex;flex-wrap:wrap;gap:.6rem;justify-content:flex-end;border-top:1px solid var(--line)}
-@media screen and (min-width:781px) and (max-width:1160px) {
-  .job-fields {grid-template-columns:repeat(3,minmax(0,1fr))}
+@media screen and (min-width:781px) and (max-width:1300px) {
+  .job-fields {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @media(max-width:780px) {
-  .job-fields > :is(:first-child,:nth-child(4)) {grid-column:1/-1}
+  .job-fields:not(.job-returns) > :first-child {grid-column:1/-1}
+  .job-card .job-returns {grid-template-columns:repeat(2,minmax(0,1fr))}
   .job-card .panel-heading {align-items:flex-start;flex-direction:column}
   .job-fields {grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;padding:.75rem}
   .job-counts {padding:.75rem;font-size:.83rem}
@@ -42,7 +45,7 @@
   .job-card .job-table :is(th,td){min-width:0;padding:1mm;white-space:normal;overflow-wrap:anywhere}
   .job-card .job-table {table-layout:fixed;width:100%}
   .job-card .job-table th:first-child,.job-card .job-table th:last-child {width:13%}
-  .job-card .job-fields {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .job-card .job-fields {grid-template-columns:repeat(4,minmax(0,1fr))}
   .job-card .job-fields > :is(:first-child,:nth-child(4)) {grid-column:auto}
 }
 

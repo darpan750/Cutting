@@ -16,7 +16,7 @@
 .rep-jobber thead th:nth-child(n+2):nth-child(-n+4){background:#d5efeb;color:#00665e}
 .rep-jobber .rep-group>*{background:#eef4fa;font-weight:700;break-after:avoid}
 .rep-jobber tfoot td{background:#cceeea;color:#005b55;font-weight:700}
-.rep-jobber tr>:nth-last-child(-n+4){text-align:right;font-variant-numeric:tabular-nums}
+.rep-jobber tr>:nth-last-child(-n+7){text-align:right;font-variant-numeric:tabular-nums}
 .rep-jobber tr>th:first-child{text-align:left}
 @media(max-width:660px){.rep-filter:has(> :nth-child(8)){grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media screen{.rep-jobber th[scope=row]{position:sticky;left:0;background:white}.rep-jobber td:nth-child(2),.rep-jobber td:nth-child(3){white-space:nowrap}}

@@ -526,6 +526,7 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
     await database.exec(await readFile(new URL('../supabase/migrations/202612280001_worksheet_choices.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612280002_manage_choices.sql',import.meta.url),'utf8'));
     await database.exec(await readFile(new URL('../supabase/migrations/202612280003_rename_lot.sql',import.meta.url),'utf8'));
+    await database.exec(await readFile(new URL('../supabase/migrations/202612280004_job_quantities.sql',import.meta.url),'utf8'));
     await login(staff);
     {
       const settings2=(await database.query('select public.register_settings() as s')).rows[0].s;
@@ -638,9 +639,11 @@ test('migrations enforce roles, lot linkage, atomic cuts, audit and stale-write 
       const save=async(rev,card,payment)=> (await database.query(
         'select public.save_job_card($1,$2,$3,$4) as rev',['PLAN',rev,card===null?null:JSON.stringify(card),payment]
       )).rows[0].rev;
-      const card={worker:'Vishal',issued_on:'2026-12-24',rate:'12.50',balance_thread:'96'};
+      const card={worker:'Vishal',issued_on:'2026-12-24',rate:'12.50',balance_thread:'96',inward_pieces:'480',samples:'2'};
       await login(admin);
       const initial=await current();
+      await assert.rejects(save(initial.revision,{...card,samples:'-1'},null),/whole pieces/);
+      await assert.rejects(save(initial.revision,{...card,inward_pieces:'1.5'},null),/whole pieces/);
       const read=async()=> (await database.query("select public.get_job_card('PLAN') as data")).rows[0].data;
       assert.equal(await read(),null);
       let rev=await change('PLAN',initial.revision,'lot','update',{status:'open'});

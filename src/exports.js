@@ -110,7 +110,7 @@ export async function downloadPdf(report, title, filters, share=false) {
   for (const table of report.onlyTables?report.tables:[{headers:headings,rows:reportRows(report)},...(report.tables || [])]) {
     current=table;
     columns=table.headers.length===7 ? [60,420,610,855,1005,1160,1360] : [60,550,810,1050,1290];
-    if(report.onlyTables) columns=table.headers.map((_,i)=>60+i*1488/table.headers.length);
+    if(report.onlyTables) columns=table.columns||table.headers.map((_,i)=>60+i*1488/table.headers.length);
     if(page) pdf.addPage();
     start();
     table.rows.forEach((row,index)=>{

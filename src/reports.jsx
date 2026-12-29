@@ -8,6 +8,7 @@ import {sizeTotals,reconcile,number,dateLabel,fieldVisible} from './model.js';
 import {Field,DataTable,Panel,ErrorNotice,Empty} from './ui.jsx';
 import {downloadExcel,downloadPdf} from './exports.js';
 import './reports.css';
+import {jobQuantities} from './job-quantities.js';
 
 const tabs=['Lot-wise','Fabric','Size-wise','Jobber','Cutting Master','Payment','Designs','Monthly'];
 const titles=['Lot-wise cutting','Fabric by bale','Size-wise cutting','Jobber summary','Cutting master summary','Jobwork payments','Design catalogue','Monthly production'];
@@ -73,12 +74,13 @@ function build(index,a,settings,admin){
     groups.get(key).push(r);
   }
   if(index===3&&admin){
-    const totals=g=>[sum(g,'mainPieces'),sum(g,'balancePieces'),sum(g,'pieces'),cash(sum(g,'pending'))];
+    const recorded=(g,key)=>g.some(r=>r[key]!=null)?sum(g,key):'—';
+    const totals=g=>[sum(g,'mainPieces'),sum(g,'balancePieces'),sum(g,'pieces'),recorded(g,'receivedPieces'),sum(g,'samplePieces'),recorded(g,'shortPieces'),cash(sum(g,'pending'))];
     const rows=[...groups].map(([name,g])=>({
       name,subtotal:totals(g),
-      lots:g.map(r=>[r.lot_no,dateLabel(r.outward),dateLabel(r.returned),r.washer||'—',...pieces(r),cash(r.pending)])
+      lots:g.map(r=>[r.lot_no,dateLabel(r.outward),dateLabel(r.returned),r.days??'—',r.washer||'—',...pieces(r),r.receivedPieces??'—',r.samplePieces,r.shortPieces??'—',cash(r.pending)])
     }));
-    return {title:'Jobber Report',headers:['Lot No.','Outward Date','Inward Date','Washer Name',...head,'Pending (₹)'],rows,foot:totals(a)};
+    return {title:'Jobber Report',headers:['Lot No.','Outward Date','Inward Date','Days','Washer Name','Regular','Balance','Outward pcs','Inward pcs','Samples','Short','Pending (₹)'],rows,foot:totals(a)};
   }
   return result([index===3?'Jobber':index===4?'Master':'Month','Lots',...head],
     [...groups].map(([k,g])=>[k,g.map(r=>r.lot_no).join(', '),...head.map((_,i)=>g.reduce((v,r)=>v+pieces(r)[i],0))]),
@@ -89,10 +91,10 @@ function JobberTable({report,groups,count}){
   const cells=values=>values.map((v,i)=><td key={i}>{typeof v==='number'?number(v):v}</td>);
   return <DataTable headings={report.headers} label={report.title} className="rep-jobber">
     {groups.map(({name,subtotal,lots})=><tbody key={name}>
-      <tr className="rep-group"><th scope="rowgroup" colSpan={4}>{name} · {lots.length} {lots.length===1?'lot':'lots'}</th>{cells(subtotal)}</tr>
+      <tr className="rep-group"><th scope="rowgroup" colSpan={5}>{name} · {lots.length} {lots.length===1?'lot':'lots'}</th>{cells(subtotal)}</tr>
       {lots.map(([id,...values])=><tr key={id}><th scope="row"><a href={url({lot_no:id})}>{id}</a></th>{cells(values)}</tr>)}
     </tbody>)}
-    <tfoot><tr><th colSpan={4}>Grand total · {count} {count===1?'lot':'lots'}</th>{cells(report.foot)}</tr></tfoot>
+    <tfoot><tr><th colSpan={5}>Grand total · {count} {count===1?'lot':'lots'}</th>{cells(report.foot)}</tr></tfoot>
   </DataTable>;
 }
 
@@ -131,7 +133,9 @@ export function Reports({signal,settings,lot,admin}){
     const c=entry?.job_card;
     const rate=c?.rate?Math.round(Number(c.rate)*100):null;
     const amount=rate==null?null:rate*r.pieces;
-    return {...r,worker:c?.worker||r.jobber,outward:c?.issued_on,returned:c?.inward_on,washer:c?.washer?.trim()||'',rate,amount,payment:entry?.job_payment,pending:entry?.job_payment==='Pending'?amount:0};
+    const q=jobQuantities(c,r.pieces);
+    return {...r,days:q.days,receivedPieces:q.inward,samplePieces:q.samples,shortPieces:q.short,
+      worker:c?.worker||r.jobber,outward:c?.issued_on,returned:c?.inward_on,washer:c?.washer?.trim()||'',rate,amount,payment:entry?.job_payment,pending:entry?.job_payment==='Pending'?amount:0};
   });
   const {from,to,worker,status}=filters;
   const invalid=from&&to&&from>to;
@@ -159,10 +163,10 @@ export function Reports({signal,settings,lot,admin}){
       const tables=[];
       if(jobberReport){
         const rows=t.rows.flatMap(({name,lots,subtotal})=>[
-          ...lots.map(row=>[name,...row]),[name,'Subtotal','','','',...subtotal]
+          ...lots.map(row=>[name,...row]),[name,'Subtotal','','','','',...subtotal]
         ]);
-        rows.push(['Grand total',a.length+' lots','','','',...t.foot]);
-        tables.push({title:t.title,headers:['Jobber',...t.headers],rows});
+        rows.push(['Grand total',a.length+' lots','','','','',...t.foot]);
+        tables.push({title:t.title,headers:['Jobber',...t.headers],rows,columns:[60,225,320,488,656,725,891,974,1057,1152,1247,1338,1410]});
       }else for(let i=1;i<t.headers.length;i+=8){
         const pick=row=>[row[0],...row.slice(i,i+8)];
         tables.push({title:t.title+(i>1?' continued '+i:''),headers:pick(t.headers),rows:[...t.rows,t.foot].map(pick)});

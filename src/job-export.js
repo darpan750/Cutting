@@ -1,7 +1,7 @@
 import { dateLabel } from './model.js';
 
 // Render the saved review tables into A4 pages with system fonts for local scripts.
-export async function exportCard(action,lot,card,payment,photoCount){
+export async function exportCard(action,lot,card,payment,photoCount,counts){
   const root=document.querySelector('.job-card.expanded');
   const photos=[...root.querySelectorAll('.photo-preview img')];
   if(photos.length!==photoCount) throw Error('Wait for the design photos to load and try again.');
@@ -67,12 +67,17 @@ export async function exportCard(action,lot,card,payment,photoCount){
   text('Washer Name  '+(card.washer||'—'),444,y+92,390,24,true,teal);
   text('Outward Date  '+dateLabel(card.issued_on),44,y+132,375);
   text('Inward Date  '+dateLabel(card.inward_on),444,y+132,390);
-  text('Rate '+(card.rate?'₹'+card.rate+' / pc':'—')+'     •     '+payment,44,y+168,790);
+  text('Number of days  '+(counts.days??'—'),44,y+168,375);
+  text('Rate '+(card.rate?'₹'+card.rate+' / pc':'—')+'     •     '+payment,444,y+168,390);
   photos.forEach((img,i)=>{
     const scale=Math.min(160/img.naturalWidth,180/img.naturalHeight);
     ctx.drawImage(img,850+175*i,y,img.naturalWidth*scale,img.naturalHeight*scale);
   });
-  y+=184;
+  y+=194;
+  fill('#e3ebf3',44,y,1152,50);
+  [['Outward pieces',counts.outward],['Inward pieces',counts.inward],['Samples',counts.samples],['Short',counts.short]]
+    .forEach(([label,n],i)=>text(label+'  '+(n??'—'),56+i*288,y+33,264,22,true,teal));
+  y+=50;
   for(const [selector,title] of [['.job-table','Size-wise cutting'],['.accessories','Stitching Instructions & Accessories']]){
     const [head,...rows]=Array.from(root.querySelector(selector).rows,r=>Array.from(r.cells,c=>c.textContent.trim()));
     const grid=selector==='.job-table',sizes=grid?head.length-4:0;
