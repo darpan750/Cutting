@@ -13,6 +13,8 @@ import {jobQuantities} from './job-quantities.js';
 const tabs=['Lot-wise','Fabric','Size-wise','Jobber','Cutting Master','Payment','Designs','Monthly'];
 const titles=['Lot-wise cutting','Fabric by bale','Size-wise cutting','Jobber summary','Cutting master summary','Jobwork payments','Design catalogue','Monthly production'];
 const sum=(a,key)=>a.reduce((s,r)=>s+Number(r[key]||0),0);
+const recorded=(g,key)=>g.some(r=>r[key]!=null)?sum(g,key):'—';
+const returnHeaders=['Outward pcs','Inward pcs','Short pcs'];
 const cash=x=>'₹'+(x/100).toLocaleString('en-IN',{maximumFractionDigits:2});
 const url=r=>'#/lots/'+encodeURIComponent(r.lot_no)+'/record';
 const label=(r,key)=>r[key]||'—';
@@ -48,9 +50,13 @@ function build(index,a,settings,admin){
   const master=r=>fieldVisible(settings,'lot','cutting_master')?label(r,'cutting_master'):'—';
   const fit=r=>fieldVisible(settings,'lot','fit')?label(r,'fit'):'—';
   const sort=r=>fieldVisible(settings,'lot','sort_no')?label(r,'sort_no'):'—';
-  if(index===0)return result(['Lot no.','Date','Sort / Fit','Jobber',...head,'Status'],
-    a.map(r=>[r.lot_no,dateLabel(r.cutting_date),sort(r)+' / '+fit(r),label(r,'jobber'),...pieces(r),r.status==='complete'?'Closed':'Open']),
-    ['Total','','','',...total,'']);
+  if(index===0){
+    const quantities=admin?r=>[r.pieces,r.receivedPieces??'—',r.shortPieces??'—']:pieces;
+    const totals=admin?[total[2],recorded(a,'receivedPieces'),recorded(a,'shortPieces')]:total;
+    return result(['Lot no.','Date','Sort / Fit','Jobber',...(admin?returnHeaders:head),'Status'],
+      a.map(r=>[r.lot_no,dateLabel(r.cutting_date),sort(r)+' / '+fit(r),label(r,'worker'),...quantities(r),r.status==='complete'?'Closed':'Open']),
+      ['Total','','','',...totals,'']);
+  }
   if(index===1){
     const rolls=a.flatMap(r=>r.batches.map(b=>{
       const x=baleStats(r.cuts,b);
@@ -74,7 +80,6 @@ function build(index,a,settings,admin){
     groups.get(key).push(r);
   }
   if(index===3&&admin){
-    const recorded=(g,key)=>g.some(r=>r[key]!=null)?sum(g,key):'—';
     const totals=g=>[sum(g,'mainPieces'),sum(g,'balancePieces'),sum(g,'pieces'),recorded(g,'receivedPieces'),sum(g,'samplePieces'),recorded(g,'shortPieces'),cash(sum(g,'pending'))];
     const rows=[...groups].map(([name,g])=>({
       name,subtotal:totals(g),
@@ -114,22 +119,24 @@ export function Reports({signal,settings,lot,admin}){
   },[]);
   const source=useResource(readLots,'register',signal);
   const financial=admin&&(index===3||index===5);
+  const lotReturns=admin&&index===0;
+  const needsCards=financial||lotReturns;
   const jobberReport=admin&&index===3;
   const load=useCallback(async()=>{
     const rows=source.data||[];
-    if(!financial)return [];
+    if(!needsCards)return new Map();
     const result=new Map();
     for(let i=0;i<rows.length;i+=6){
       const batch=await Promise.all(rows.slice(i,i+6).map(r=>rpc('get_job_card',{lot:r.lot_no})));
       batch.forEach((card,j)=>result.set(rows[i+j].lot_no,card));
     }
     return result;
-  },[source.data,financial]);
-  const cards=useResource(load,financial?'private':'public',signal);
-  const waiting=source.loading||financial&&cards.loading;
-  const error=source.error||(financial&&cards.error);
+  },[source.data,needsCards]);
+  const cards=useResource(load,needsCards?'private':'public',signal);
+  const waiting=source.loading||needsCards&&cards.loading;
+  const error=source.error||(needsCards&&cards.error);
   const all=(source.data||[]).map(r=>{
-    const entry=financial?cards.data?.get(r.lot_no):null;
+    const entry=needsCards?cards.data?.get(r.lot_no):null;
     const c=entry?.job_card;
     const rate=c?.rate?Math.round(Number(c.rate)*100):null;
     const amount=rate==null?null:rate*r.pieces;
@@ -146,10 +153,15 @@ export function Reports({signal,settings,lot,admin}){
   if(down)a.reverse();
   const t=build(index,a,settings,admin);
   const count=sum(a,'pieces'),paid=sum(a,'amount')-sum(a,'pending');
+  const pieceStats=lotReturns?returnHeaders.map((name,i)=>{
+    const value=t.foot[4+i];
+    return [name,typeof value==='number'?number(value):value];
+  }):[['Regular pcs',number(sum(a,'mainPieces'))],['Balance pcs',number(sum(a,'balancePieces'))],['Total cutting',number(count)+' pcs']];
   const stats=index===5?[['Lots',a.length],['Pieces',number(count)],['Total amount',cash(sum(a,'amount'))],['Paid',cash(paid)],['Pending',cash(sum(a,'pending'))]]:
-    [['Total lots',a.length],['Regular pcs',number(sum(a,'mainPieces'))],['Balance pcs',number(sum(a,'balancePieces'))],['Total cutting',number(count)+' pcs'],['Average',count?(sum(a,'inward')/count).toFixed(3)+' m/pc':'—']];
+    [['Total lots',a.length],...pieceStats,['Average',count?(sum(a,'inward')/count).toFixed(3)+' m/pc':'—']];
   const missing=financial?a.filter(r=>r.amount==null).length:0;
   const context=[from&&'From '+from,to&&'To '+to,worker,status,filters.lot&&'Lot search '+filters.lot,
+    lotReturns&&a.some(r=>r.receivedPieces==null)&&'Inward and short totals include only lots with recorded inward pieces.',
     jobberReport&&washer&&'Washer: '+(washer==='missing'?'Not recorded':washer.slice(5)),
     jobberReport&&inwardDate&&'Inward date: '+inwardDate,
     missing&&missing+' lots without rate excluded from amounts'].filter(Boolean).join(' · ')||'All cutting lots';
