@@ -4,5 +4,5 @@ export function jobQuantities(card, outward){
   const count=v=>/^[0-9]{1,9}$/.test(v)?Number(v):null;
   const inward=count(card?.inward_pieces);
   const samples=count(card?.samples)??0;
-  return {days,outward,inward,samples,short:inward==null?null:outward-inward+samples};
+  return {days,outward,inward,samples,short:inward==null?null:outward-(inward+samples)};
 }

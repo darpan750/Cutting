@@ -112,11 +112,11 @@ export function LotOverview({ record, settings, summary, permissions, role }) {
   </>;
 }
 
-function ExtraInfo({ title, rows }) {
+function ExtraInfo({ title, rows, children }) {
   const [show,setShow] = useState(false);
-  if (!rows.some(([,value])=>value!=='' && value!=null)) return null;
+  if (!rows.some(([,value])=>value!=='' && value!=null)) return children??null;
   return <>
-    <button type="button" className="entry-info no-print" aria-label={title} title={title} onClick={()=>setShow(true)}><Icon name="info"/></button>
+    <button type="button" className={children?'cut-bale':'entry-info no-print'} aria-label={title} title={title} onClick={()=>setShow(true)}>{children??<Icon name="info"/>}</button>
     {show && <Dialog title={title} close={()=>setShow(false)}><Facts rows={rows}/></Dialog>}
   </>;
 }
@@ -214,11 +214,13 @@ export function Cutting({ record,settings,permissions,summary }) {
   const label = (key,name)=>fieldLabel(settings,'cut',key,name);
   const layers = fieldVisible(settings,'cut','layers');
   const grid = columns => <DataTable label="Size-wise cutting register" className="numeric size-book"
-    headings={[label('batch_id','Bale / fabric'),...columns.map(s=>s.label),'Lay (m)',...(layers?[label('layers','Layers')]:[]),label('main_used','Main m'),label('pieces','Pieces'),...(canWrite?['Actions']:[])]}>
+    headings={['Bale No.',...columns.map(s=>s.label),'Lay (m)',...(layers?[label('layers','Layers')]:[]),label('main_used','Main m'),label('pieces','Pieces'),...(canWrite?['Actions']:[])]}>
     <tbody>{main.map(cut=>{
       const bySize = new Map(cut.quantities.map(q=>[q.size_id,q]));
-      return <tr key={cut.id}><th scope="row">{cutLabel(record,cut)}<CutInfo {...{cut,settings}}/>
-        {fieldVisible(settings,'cut','reference') && cut.reference && <small className="cell-note">{cut.reference}</small>}</th>
+      const bale=hasMix(cut)?'MIX':record.batches.find(b=>b.id===cut.batch_id)?.batch_no||'—';
+      return <tr key={cut.id}><th scope="row">
+        <ExtraInfo title={bale+' · Cutting details'} rows={[['Bale / fabric',cutLabel(record,cut)],...cutFacts(cut,settings)]}>{bale}</ExtraInfo>
+      </th>
         {columns.map(s=>{
           const q=bySize.get(s.id);
           return <td key={s.id}>{q?.pieces?number(q.pieces):'—'}

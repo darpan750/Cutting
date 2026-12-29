@@ -151,3 +151,5 @@ dialog:has(.purge-lot) { max-width:30rem; }
 @media screen and (max-width:700px) {
   .add-second { width:clamp(80px,25vw,136px); font-size:.75rem; }
 }
+.lot-view .cut-bale {background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.lot-view .cut-bale:hover {color:#00786c;text-decoration:underline}
