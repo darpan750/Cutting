@@ -201,8 +201,11 @@ function cutFacts(cut,settings) {
   ];
 }
 
-function CutInfo({ cut,settings }) {
-  return <ExtraInfo title={'Cutting entry · '+dateLabel(cut.cut_on)} rows={cutFacts(cut,settings)}/>;
+function BaleCell({ record,cut,settings }) {
+  const bale=hasMix(cut)?'MIX':record.batches.find(b=>b.id===cut.batch_id)?.batch_no||'—';
+  return <th scope="row">
+    <ExtraInfo title={bale+' · Cutting details'} rows={[['Bale / fabric',cutLabel(record,cut)],...cutFacts(cut,settings)]}>{bale}</ExtraInfo>
+  </th>;
 }
 
 export function Cutting({ record,settings,permissions,summary }) {
@@ -217,10 +220,8 @@ export function Cutting({ record,settings,permissions,summary }) {
     headings={['Bale No.',...columns.map(s=>s.label),'Lay (m)',...(layers?[label('layers','Layers')]:[]),label('main_used','Main m'),label('pieces','Pieces'),...(canWrite?['Actions']:[])]}>
     <tbody>{main.map(cut=>{
       const bySize = new Map(cut.quantities.map(q=>[q.size_id,q]));
-      const bale=hasMix(cut)?'MIX':record.batches.find(b=>b.id===cut.batch_id)?.batch_no||'—';
-      return <tr key={cut.id}><th scope="row">
-        <ExtraInfo title={bale+' · Cutting details'} rows={[['Bale / fabric',cutLabel(record,cut)],...cutFacts(cut,settings)]}>{bale}</ExtraInfo>
-      </th>
+      return <tr key={cut.id}>
+        <BaleCell {...{record,cut,settings}}/>
         {columns.map(s=>{
           const q=bySize.get(s.id);
           return <td key={s.id}>{q?.pieces?number(q.pieces):'—'}
@@ -261,11 +262,11 @@ export function BalancePieces({ record,settings,permissions,summary }) {
   return <Panel title="Balance pieces" actions={canWrite &&
     <button type="button" className="button small secondary" disabled={!record.batches.length} onClick={()=>open({entity:'cut',balanceOnly:true})}><Icon name="add"/>Add balance</button>}>
     {!entries.length ? <Empty>No balance pieces recorded.</Empty> :
-      <DataTable label="Balance piece details" className="balance-book size-book" headings={['Bale / fabric',...columns.map(s=>s.label),'Pieces','m/pc','Fabric m','Details',...(canWrite?['Actions']:[])]}>
+      <DataTable label="Balance piece details" className="balance-book size-book" headings={['Bale No.',...columns.map(s=>s.label),'Pieces','m/pc','Fabric m','Details',...(canWrite?['Actions']:[])]}>
         <tbody>{entries.map(cut=>{
           const quantities = cut.quantities.filter(q=>q.balance_pieces>0);
           return <tr key={cut.id}>
-            <th scope="row">{cutLabel(record,cut)}<CutInfo {...{cut,settings}}/><small className="cell-note">{dateLabel(cut.cut_on)}</small></th>
+            <BaleCell {...{record,cut,settings}}/>
             {columns.map(size=><td key={size.id}>{quantities.find(q=>q.size_id===size.id)?.balance_pieces ?? '—'}</td>)}
             <td>{number(quantities.reduce((n,q)=>n+Number(q.balance_pieces),0))}</td>
             <td>{cut.balance_rate ?? '—'}</td><td>{number(cut.balance_used)}</td><td className="balance-details">{cut.remarks||'—'}</td>
