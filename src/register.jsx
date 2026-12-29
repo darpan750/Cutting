@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { checked, client, rpc, useResource } from './api.js';
+import { useLiveFilters } from './live-filters.js';
 import { JobCard } from './job-card.jsx';
 import { CuttingSheet } from './worksheet.jsx';
 import { LotEditor } from './editor.jsx';
@@ -45,9 +46,7 @@ const emptySearch = { term:'', start_on:'', end_on:'', style:'', colour:'', stat
 
 export function Register({ signal, canWrite, isAdmin, view, settings }) {
   const initial = { ...emptySearch, state:view };
-  const [draft, setDraft] = useState(initial);
-  const [filters, setFilters] = useState(initial);
-  const [page, setPage] = useState(0);
+  const {draft,applied:filters,page,setPage,change,submit,clear,invalid,pending}=useLiveFilters(initial);
   const load = useCallback(() => rpc('lot_search', { ...filters, start_on:filters.start_on || null, end_on:filters.end_on || null, page_number:page }), [filters,page]);
   const { data, loading, error, refresh } = useResource(load,JSON.stringify([filters,page]),signal);
   return <>
@@ -55,7 +54,7 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
       <div className="actions">{isAdmin && <a className="button" href={view === 'archived' ? '#/lots' : '#/lots/archived'}>{view === 'archived' ? 'Active lots' : 'Archived'}</a>}
         {canWrite && view !== 'archived' && <><a className="button" href="#/new-lot">Create empty lot</a><a className="button primary" href="#/new">New Cutting</a></>}</div></div>
     <Panel title="Find a lot" className="no-print">
-      <form className="filters" onSubmit={event => { event.preventDefault(); setPage(0); setFilters({ ...draft }); }}>
+      <form className="filters" onSubmit={submit}>
         <div className="form-grid">
           {[
             ['term','Search lot records',{ type:'search', placeholder:'Lot, fabric, fit, belt or date' }],
@@ -63,20 +62,20 @@ export function Register({ signal, canWrite, isAdmin, view, settings }) {
             ...(fieldVisible(settings,'lot','style_no') ? [['style',fieldLabel(settings,'lot','style_no','Style')]] : []),
             ['colour',fieldLabel(settings,'colour','name','Fabric')],
             ...(canWrite ? [['state',fieldLabel(settings,'lot','status','Status'),{ options:[['','All active'],['open','Open'],['complete','Closed'],...(isAdmin ? [['archived','Archived']] : [])] }]] : []),
-          ].map(([key,label,props]) => <Field key={key} {...props} label={label} value={draft[key]} change={value => setDraft(current => ({ ...current,[key]:value }))} />)}
+          ].map(([key,label,props]) => <Field key={key} {...props} label={label} value={draft[key]} change={value => change(key,value,props?.type==='date'||props?.options)} />)}
         </div>
-        <div className="actions"><button className="button primary">Search lots</button><button type="button" className="button" onClick={() => { setDraft(initial); setFilters(initial); setPage(0); }}>Clear filters</button></div>
+        <div className="actions"><button className="button primary">Search lots</button><button type="button" className="button" onClick={clear}>Clear filters</button></div>
       </form>
     </Panel>
-    <Panel title={data ? `${number(data.count)} ${data.count === 1 ? 'lot' : 'lots'}` : 'Search results'} secondary="Lot number · Ascending">
+    {invalid?<Empty>End date must be on or after start date.</Empty>:<Panel title={data ? `${number(data.count)} ${data.count === 1 ? 'lot' : 'lots'}` : 'Search results'} secondary={pending?'Searching…':'Lot number · Ascending'}>
       <ErrorNotice error={error} retry={refresh} />
       {!data && loading && <Empty>Loading lots…</Empty>}
       {data && <><LotList rows={data.rows} settings={settings} />{(page > 0 || data.count > 25) && <div className="pagination">
-        <button type="button" className="button small" disabled={page === 0 || loading} onClick={() => setPage(page - 1)}>Previous</button>
+        <button type="button" className="button small" disabled={page === 0 || loading || pending} onClick={() => setPage(page - 1)}>Previous</button>
         <span>Page {page + 1} of {Math.max(1,Math.ceil(data.count / 25))}</span>
-        <button type="button" className="button small" disabled={(page + 1) * 25 >= data.count || loading} onClick={() => setPage(page + 1)}>Next</button>
+        <button type="button" className="button small" disabled={(page + 1) * 25 >= data.count || loading || pending} onClick={() => setPage(page + 1)}>Next</button>
       </div>}</>}
-    </Panel>
+    </Panel>}
   </>;
 }
 
