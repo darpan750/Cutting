@@ -27,7 +27,7 @@ function printCard(canvas){
 }
 
 // Measure wrapped rows before drawing the same A4 sheet for all three actions.
-export async function exportCard(action,lot,card,payment,photoCount,counts){
+export async function exportCard(action,lot,card,payment,photoCount,counts,printing=false){
   const root=document.querySelector('.job-card.expanded');
   const photos=[...root.querySelectorAll('.photo-preview img')];
   if(photos.length!==photoCount) throw Error('Wait for the design photos to load and try again.');
@@ -46,7 +46,7 @@ export async function exportCard(action,lot,card,payment,photoCount,counts){
   function fill(color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
   function start(){
     fill(navy,44,44,1152,86);
-    text('STITCHING JOB CARD    /    '+lot.lot_no,68,99,1104,32,true,'white');
+    text((printing?'PRINTING':'STITCHING')+' JOB CARD    /    '+lot.lot_no,68,99,1104,32,true,'white');
     y=152;
   }
   function lines(value,width){
@@ -91,12 +91,13 @@ export async function exportCard(action,lot,card,payment,photoCount,counts){
   function draw(){
     start();
     text([lot.fit,lot.belt_type].filter(Boolean).join('   /   '),44,y+52,790,42,true);
-    text('Jobber  '+card.worker,44,y+92,375,24,true,teal);
-    text('Washer Name  '+(card.washer||'—'),444,y+92,390,24,true,teal);
+    text((printing?'Printer  ':'Jobber  ')+card.worker,44,y+92,375,24,true,teal);
+    if(printing && lot.sort_no)text('Sort no.  '+lot.sort_no,444,y+92,390,24,true,teal);
+    if(!printing)text('Washer Name  '+(card.washer||'—'),444,y+92,390,24,true,teal);
     text('Outward Date  '+dateLabel(card.issued_on),44,y+132,375);
     text('Inward Date  '+dateLabel(card.inward_on),444,y+132,390);
     text('Number of days  '+(counts.days??'—'),44,y+168,375);
-    text('Rate '+(card.rate?'₹'+card.rate+' / pc':'—')+'     •     '+payment,444,y+168,390);
+    text(printing?'Payment  '+payment:'Rate '+(card.rate?'₹'+card.rate+' / pc':'—')+'     •     '+payment,444,y+168,390);
     if(!measuring)photos.forEach((img,i)=>{
       const scale=Math.min(160/img.naturalWidth,180/img.naturalHeight);
       ctx.drawImage(img,850+175*i,y,img.naturalWidth*scale,img.naturalHeight*scale);
@@ -106,14 +107,17 @@ export async function exportCard(action,lot,card,payment,photoCount,counts){
     [['Outward pieces',counts.outward],['Inward pieces',counts.inward],['Samples',counts.samples],['Short',counts.short]]
       .forEach(([label,n],i)=>text(label+'  '+(n??'—'),56+i*288,y+33,264,22,true,teal));
     y+=50;
-    for(const [selector,title] of [['.job-table','Size-wise cutting'],['.accessories','Stitching Instructions & Accessories']]){
+    for(const [selector,title] of printing?[['.print-lines','Print details']]:[['.job-table','Size-wise cutting'],['.accessories','Stitching Instructions & Accessories']]){
       const [head,...rows]=Array.from(root.querySelector(selector).rows,r=>Array.from(r.cells,c=>c.textContent.trim()));
       const grid=selector==='.job-table',sizes=grid?head.length-4:0;
       // Reserve the label and jobwork columns, sharing the rest across every size.
-      const widths=grid?[sizes?176:808,...Array(sizes).fill(632/(sizes||1)),76,144,124]:[225,540,175,212];
+      const widths=printing?[220,215,302,185,230]:grid?[sizes?176:808,...Array(sizes).fill(632/(sizes||1)),76,144,124]:[225,540,175,212];
       heading(title);
       row(head,widths,'#e3ebf3',sizes);
-      rows.forEach((r,n)=>row(r,widths,grid&&n===rows.length-1?'#cceee8':null,sizes));
+      rows.forEach((r,n)=>{
+        const total=(printing||grid)&&n===rows.length-1;
+        row(r,printing&&total?[922,230]:widths,total?'#cceee8':null,sizes);
+      });
     }
     heading('Narration');
     for(const line of lines(card.narration||'—',1140)){text(line,44,y+25,1152);y+=32;}
@@ -132,7 +136,7 @@ export async function exportCard(action,lot,card,payment,photoCount,counts){
   if(!root.isConnected)return;
   const pdf=new jsPDF({unit:'mm',format:'a4'});
   pdf.addImage(canvas.toDataURL('image/jpeg',.95),'JPEG',0,0,210,297);
-  const name='Job-card-'+lot.lot_no.replace(/[^a-z0-9_-]/gi,'_')+'.pdf';
+  const name=(printing?'Printing-job-card-':'Job-card-')+lot.lot_no.replace(/[^a-z0-9_-]/gi,'_')+'.pdf';
   const file=new File([pdf.output('blob')],name,{type:'application/pdf'});
   if(action==='share' && navigator.share && navigator.canShare?.({files:[file]})){
     try{return await navigator.share({files:[file],title:name});}

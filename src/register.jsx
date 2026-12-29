@@ -216,7 +216,12 @@ function RenameLot({lot,current,close,saved}){
 export function LotPage({ lotNo, signal, role, settings, onSaved }) {
   const load = useCallback(async () => {
     const data=await rpc('lot_record',{ lot:lotNo });
-    if(role==='admin' && data?.lot) data.stitching=await rpc('get_job_card',{lot:lotNo});
+    if(role==='admin' && data?.lot){
+      [data.stitching,data.printing]=await Promise.all([
+        rpc('get_job_card',{lot:lotNo}),
+        rpc('get_printing_card',{lot:lotNo}).catch(error=>{data.printError=error;return null;})
+      ]);
+    }
     return data;
   }, [lotNo,role]);
   const { data:record, loading, error, refresh } = useResource(load,lotNo,signal);
@@ -257,6 +262,8 @@ export function LotPage({ lotNo, signal, role, settings, onSaved }) {
     <ErrorNotice error={error} retry={refresh} />
     <LotOverview {...view} role={role}/>
       {isAdmin && <JobCard key={lotNo} {...view} onSaved={onSaved} onEditing={setJobEditing}/>}
+    {isAdmin && (record.printError?<ErrorNotice error={record.printError} retry={refresh}/>:
+        <JobCard printing key={'print:'+lotNo} {...view} onSaved={onSaved} onEditing={setJobEditing}/>)}
     <Fabric {...view}/>
     {(fieldVisible(settings,'lot','remarks') && lot.remarks || lot.washing_program) && <div className="lot-notes">
       {fieldVisible(settings,'lot','remarks') && lot.remarks && <Panel title="Narration"><p className="remarks">{lot.remarks}</p></Panel>}

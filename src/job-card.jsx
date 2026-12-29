@@ -8,15 +8,18 @@ import { dateLabel, fieldVisible, money, number, sizeTotals, today } from './mod
 import { DataTable, ErrorNotice, Field, Panel } from './ui.jsx';
 import { lotSizes } from './worksheet.js';
 import { moveWorksheetFocus } from './worksheet-keys.js';
+import {PrintDetails,blankPrint} from './print-details.jsx';
 import './job-card.css';
 
 const notes=[['thread','Thread'],['interlock','Interlock'],['bartek','Bartek'],
   ['zipper','Zipper'],['size_label','Size label'],['inner_kaj','Inner kaj'],['elastic','Elastic']];
 const options=[['Pending','Pending'],['Paid','Paid']];
 
-export function JobCard({record,settings,summary,permissions,onSaved,onEditing}) {
+export function JobCard({printing=false,record,settings,summary,permissions,onSaved,onEditing}) {
   const {cuts}=record;
-  const lot={...record.lot,job_payment:'Pending',...record.stitching};
+  const lot={...record.lot,job_payment:'Pending',...(printing?record.printing:record.stitching)};
+  if(printing)lot.sort_no=[...new Set(record.batches.map(b=>b.sort_no||lot.sort_no).filter(Boolean))].join(' / ')||lot.sort_no;
+  const title=printing?'Printing Job Card':'Stitching Job Card';
   const [expanded,expand]=useState(false);
   const [notice,inform]=useState('');
   const show=open=>{expand(open);inform('');window.scrollTo(0,0);};
@@ -46,8 +49,8 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
 
   function begin(mode) {
     show(true);setError(null);
-    const values={worker:lot.jobber||'',issued_on:today(),rate:'',...saved};
-    rows.forEach((row,i)=>{values['no_'+row.id]??=String(i+1);});
+    const values=printing?{worker:'',issued_on:today(),prints:[blankPrint()],...saved}:{worker:lot.jobber||'',issued_on:today(),rate:'',...saved};
+    if(!printing)rows.forEach((row,i)=>{values['no_'+row.id]??=String(i+1);});
     setDraft({mode,revision:lot.revision,payment:lot.job_payment,card:values});
   }
   const cancel=()=>{setDraft(null);setError(null);};
@@ -57,15 +60,18 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
     if(!draft || busy || stale) return;
     setBusy(true);setError(null);
     try {
-      const payload=details?{...card,worker:card.worker.trim(),rate:card.rate===''?'':Number(card.rate).toFixed(2)}:null;
-      if(details && !payload.worker) throw Error('Enter the jobber name.');
+      const payload=details?{...card,worker:card.worker.trim(),...(printing?{
+        prints:card.prints.map(p=>({...p,placement:p.placement.trim(),type:p.type.trim(),rate:Number(p.rate).toFixed(2)}))
+      }:{rate:card.rate===''?'':Number(card.rate).toFixed(2)})}:null;
+      if(details && !payload.worker) throw Error(printing?'Enter the printer name.':'Enter the jobber name.');
+      if(details && printing && payload.prints.some(p=>!p.placement||!p.type))throw Error('Enter a placement and print type for every row.');
       if(details)for(const key of ['inward_pieces','samples']){
         if(payload[key])payload[key]=String(Number(payload[key]));
       }
-      await rpc('save_job_card',{lot:lot.lot_no,expected:draft.revision,card:payload,
+      await rpc(printing?'save_printing_card':'save_job_card',{lot:lot.lot_no,expected:draft.revision,card:payload,
         payment:canPay && payment!==lot.job_payment ? payment : null});
       cancel();show(true);
-      onSaved(details?'Job card saved.':'Lot '+lot.lot_no+' payment updated to '+payment+'.');
+      onSaved(details?title+' saved.':'Lot '+lot.lot_no+' payment updated to '+payment+'.');
     } catch(e) {setError(e);} finally {setBusy(false);}
   }
 
@@ -82,20 +88,20 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
   async function output(action){
     setBusy(true);setError(null);inform('');
     try{
-      const message=await exportCard(action,lot,card,payment,photoKeys.filter(k=>lot[k+'_id']).length,counts);
+      const message=await exportCard(action,lot,card,payment,photoKeys.filter(k=>lot[k+'_id']).length,counts,printing);
       inform(message||'');
     }catch(e){if(e.name!=='AbortError')setError(e);}
     finally{setBusy(false);}
   }
   if(!expanded || !card) return !saved && !canWrite ? null :
-    <Panel className="job-card no-print" title="Stitching Job Card"
-      secondary={saved?[saved.worker,payment].join(' · '):lot.jobber}
+    <Panel className="job-card no-print" title={title}
+      secondary={saved?[saved.worker,payment].join(' · '):printing?'':lot.jobber}
       actions={<>
         {saved && canPay && <button className="button" onClick={()=>begin('payment')}>Change payment</button>}
-        <button className="button primary" onClick={()=>saved?show(true):begin('details')}>{saved?'View job card':'Add jobwork'}</button>
+        <button className="button primary" onClick={()=>saved?show(true):begin('details')}>{printing?(saved?'View printing card':'Add printing card'):(saved?'View job card':'Add jobwork')}</button>
       </>}/>;
   const visible=notes.filter(([k])=>!card[k+'_removed']);
-  return <Panel className="job-card expanded" title="Stitching Job Card" secondary={lot.status==='complete'?'Closed lot':'Open lot'}
+  return <Panel className="job-card expanded" title={title} secondary={lot.status==='complete'?'Closed lot':'Open lot'}
     actions={!draft && <>
       <button className="button" disabled={busy} onClick={()=>show(false)}>Back to lot</button>
       {canPay && <button className="button" disabled={busy} onClick={()=>begin('payment')}>Change payment</button>}
@@ -104,17 +110,18 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
     <div className="job-hero">
       {photoKeys.map((key,i)=>lot[key+'_id'] && <div key={key} className="lot-photo"><SavedPhoto lot={lot} index={i}/></div>)}
       <h2>{[lot.lot_no,shown('fit')].filter(Boolean).join(' / ')}</h2>
+      {printing && lot.sort_no && <span>Sort no. {lot.sort_no}</span>}
       <strong>{shown('belt_type')}</strong>
     </div>
     <form onSubmit={submit} onKeyDown={moveWorksheetFocus}>
       <fieldset disabled={busy || stale}>
-        <div className="job-fields">
-          {card ? <>{value('worker','Jobber',{required:true})}
+        <div className={printing?'job-fields print-fields':'job-fields'}>
+          {card ? <>{value('worker',printing?'Printer name':'Jobber',{required:true})}
             {value('issued_on','Outward Date',{type:'date',required:true})}
             {value('inward_on','Inward Date',{type:'date',min:card.issued_on || undefined})}
             {calculated('Number of days',counts.days)}
-            {value('washer','Washer Name',{placeholder:'Washer name'})}
-            {value('rate','Lot rate (₹/pc)',{type:'number',min:0,max:99999999.99,step:0.01,inputMode:'decimal'})}</>
+            {!printing && <>{value('washer','Washer Name',{placeholder:'Washer name'})}
+            {value('rate','Lot rate (₹/pc)',{type:'number',min:0,max:99999999.99,step:0.01,inputMode:'decimal'})}</>}</>
             : <div className="job-value"><span>Jobber</span><b>{lot.jobber || '—'}</b></div>}
           {status}
         </div>
@@ -125,6 +132,8 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
             {editable?value('samples','Samples',{...quantity,placeholder:'0'}):calculated('Samples',counts.samples)}
             {calculated('Short',counts.short)}
           </div>
+          {printing?<PrintDetails prints={card.prints} outward={counts.outward} editable={editable}
+            change={prints=>patch('prints',prints)}/>:<>
           <DataTable label="Job card sizes and thread" className="job-table"
             headings={['No.',...sizes.map(s=>s.label),'Total','Thread no.','Colour']}>
             <tbody>
@@ -161,8 +170,9 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
               </button></td>}
             </tr>)}</tbody>
           </DataTable>
+          </>}
           <div className="job-narration">
-            {editable && notes.map(([k,label])=>card[k+'_removed'] && <button type="button" className="button small" key={k} onClick={()=>patch(k+'_removed','')}>Restore {label}</button>)}
+            {!printing && editable && notes.map(([k,label])=>card[k+'_removed'] && <button type="button" className="button small" key={k} onClick={()=>patch(k+'_removed','')}>Restore {label}</button>)}
             {value('narration','Narration',{type:'textarea',rows:3,maxLength:3000})}
           </div>
         </>}

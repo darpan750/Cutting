@@ -49,7 +49,13 @@
   .job-card .job-fields > :is(:first-child,:nth-child(4)) {grid-column:auto}
 }
 
-.lot-view:has(.job-card.expanded)>:not(.job-card){display:none!important}
+.print-heading{display:flex;align-items:center;justify-content:space-between;padding-right:1rem}
+.print-lines input{min-width:7rem;width:100%}
+.print-lines :is(td,th){white-space:normal;overflow-wrap:anywhere}
+.print-lines td:nth-child(5),.print-lines tfoot td{white-space:nowrap;font-weight:700;color:#006a60}
+.print-lines tfoot :is(th,td){background:#dff4ef}
+@media(min-width:1050px){.job-card .print-fields{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.lot-view:has(.job-card.expanded)>:not(.job-card.expanded){display:none!important}
 .job-card.expanded .panel-heading {background:#fff;color:#102b41}
 .job-card.expanded .panel-heading :is(h2,p){color:#102b41}
 .job-card.expanded .panel-heading h2{font-size:1.65rem}
