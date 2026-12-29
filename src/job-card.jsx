@@ -171,7 +171,7 @@ export function JobCard({record,settings,summary,permissions,onSaved,onEditing})
       <ErrorNotice error={error}/>
       {notice && <p role="status" className="job-help">{notice}</p>}
       {!draft && <div className="job-buttons no-print">
-        <button type="button" className="button" disabled={busy} onClick={()=>window.print()}>Print job card</button>
+        <button type="button" className="button" disabled={busy} onClick={()=>output('print')}>Print job card</button>
         <button type="button" className="button" disabled={busy} onClick={()=>output('download')}>Download PDF</button>
         <button type="button" className="button primary" disabled={busy} onClick={()=>output('share')}>Share PDF</button>
       </div>}
